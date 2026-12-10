@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marisurv survey suite</title>
+<meta name="claude:search" content="Suite logicielle d'expertise maritime : pesée par tirants d'eau (draft survey) avec corrections d'assiette, de flèche et de densité, bunker survey avec tables ASTM 54B, et plan de chargement pour vraquiers, pétroliers et porte-conteneurs avec bay plan interactif, ségrégation IMDG, efforts tranchants et moments fléchissants. Fonctionne aussi hors ligne en fichier unique. Un profil de coque dessiné en direct montre la ligne de flottaison, les marques de tirant d'eau et la cargaison. Équivalent d'un loading computer et d'un logiciel de draft survey.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b3b55">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Marisurv">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE  work tool for marine surveyors on deck and in the office: exact, dense, calm
+   IDEA   the ship's own side: draft marks painted on a hull, the waterline as the instrument
+   PICTURE a live hull profile with waterline, marks, trim, hog/sag, holds and container stacks
+   COLOUR deep sea blue ground band, white working surface, SOLAS orange for the figure that matters, antifouling red only on the hull
+   TYPE   Barlow Condensed for figures and titles (marine lettering), Barlow for text
+   LAYOUT sea band with vessel + tabs; per module picture + result side by side, inputs and the calculation sheet below; stacks under 900px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07151d);--panel:light-dark(#f3f6f8,#0d212c);--line:light-dark(#d5dee4,#1f3a48);--ink:light-dark(#0c1a23,#e4edf2);--mute:light-dark(#4f626e,#93aab7);--sea:#0b3b55;--sea2:#0e4d6e;--acc:#ff6a13;--acc-ink:light-dark(#b84300,#ff8a47);--ok:light-dark(#11805c,#3fcf98);--warn:light-dark(#9a6a00,#f0b93a);--bad:light-dark(#c23324,#ff6b5c);--hull:#1b252c;--af:#a92f27;--field:light-dark(#ffffff,#091a23)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.fig-n{font-family:"Barlow Condensed",Barlow,sans-serif;letter-spacing:-.01em}
+h1{font-size:clamp(30px,4vw,40px);line-height:1.05;margin:0;font-weight:700;text-wrap:balance}
+h2{font-size:22px;line-height:1.1;margin:0 0 12px;font-weight:600}
+h3{font-size:18px;margin:18px 0 8px;font-weight:600}
+p{margin:0 0 10px}
+.top{background:var(--sea);color:#fff;padding:12px max(3vw,16px) 0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 22px;align-items:center}
+.brand{display:flex;align-items:center;gap:10px;font:700 26px/1 "Barlow Condensed",sans-serif}
+.brand small{display:block;font:500 14px/1.2 Barlow,sans-serif;opacity:.75}
+.vsel{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.vsel select{width:min(420px,100%);background:#0a3149;color:#fff;border:1px solid #2f6b8b;border-radius:8px;height:42px;padding:0 10px;font:600 16px Barlow,sans-serif;max-width:100%}
+.sync{font-size:13px;opacity:.8;text-align:right}
+nav.tabs{grid-column:1/-1;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+nav.tabs a{flex:none;color:#cfe3ee;text-decoration:none;padding:12px 16px 13px;font:600 17px "Barlow Condensed",sans-serif;border-radius:8px 8px 0 0}
+nav.tabs a:hover{color:#fff;background:#0e4d6e}
+nav.tabs a[aria-current=page]{background:var(--bg);color:var(--ink)}
+main{max-width:1320px;margin:0 auto;padding:20px max(3vw,16px) 60px}
+.view{display:none}
+.view.on{display:block}
+.head{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;margin-bottom:16px}
+.head p{color:var(--mute);margin:4px 0 0;max-width:70ch}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--panel);flex-wrap:wrap}
+.seg button{border:0;background:none;color:var(--ink);font:600 15px Barlow,sans-serif;padding:0 14px;min-height:38px;border-radius:8px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--sea);color:#fff}
+.g2{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:16px;align-items:stretch}
+.g2b{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;margin-top:16px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.panel+.panel{margin-top:16px}
+.g2>.panel+.panel,.g2b>.panel+.panel{margin-top:0}
+.pic{padding:0;overflow:hidden;display:flex;flex-direction:column;background:linear-gradient(light-dark(#eef4f8,#0b1d27),light-dark(#f8fbfd,#0d212c))}
+.fig{position:relative;min-height:330px;flex:1}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.figcap{font-size:13px;color:var(--mute);padding:8px 14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:3px;font-family:Barlow,sans-serif}
+.wl{transition:d .6s ease}
+@media (prefers-reduced-motion:reduce){.wl{transition:none}}
+.res .lab{font-size:14px;color:var(--mute)}
+.big{font:700 clamp(38px,5vw,52px)/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big small{font-size:.45em;font-weight:600;margin-left:4px;color:var(--mute)}
+.rows{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:14px 0;font-variant-numeric:tabular-nums}
+.rows>span:nth-child(even){text-align:right;font-weight:600;white-space:nowrap}
+.alerts{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
+.alerts li{font-size:14px;line-height:1.35;padding:8px 10px 8px 12px;border-radius:8px;border-left:4px solid var(--mute);background:var(--bg)}
+.alerts li.ok{border-color:var(--ok)}
+.alerts li.warn{border-color:var(--warn)}
+.alerts li.bad{border-color:var(--bad)}
+.alerts li.info{border-color:var(--sea2)}
+.pill{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:currentColor}
+.pill.warn{color:var(--warn);border-color:currentColor}
+.pill.bad{color:var(--bad);border-color:currentColor}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+input,select,textarea{font:16px Barlow,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:0 10px;height:42px;width:100%}
+textarea{height:auto;padding:10px;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+input.n{text-align:right;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 15px Barlow,sans-serif;cursor:pointer}
+.btn:hover{border-color:var(--sea2)}
+.btn.pri{background:var(--sea);border-color:var(--sea);color:#fff}
+.btn.acc{background:var(--acc);border-color:var(--acc);color:#1a0c03}
+.btn[hidden]{display:none}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.dg{display:grid;grid-template-columns:5.5em repeat(2,minmax(0,1fr)) minmax(4.5em,auto);gap:8px 10px;align-items:center}
+.dg .h{font-size:13px;color:var(--mute)}
+.dg output{text-align:right;font:600 20px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dg .amp{grid-column:2/-1;font-size:13px;color:var(--mute);margin-top:-4px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:13px;font-weight:600;color:var(--mute)}
+th:first-child,td:first-child{text-align:left}
+td.l,th.l{text-align:left}
+td input,td select{height:38px;min-width:5.5em}
+tr.sum td{font-weight:700;border-top:2px solid var(--ink)}
+tr.sub td{color:var(--mute)}
+.sheet td.cur,.sheet th.cur{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.cargo{margin-top:16px;background:var(--sea);color:#fff;border-radius:14px;padding:20px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:16px 24px;align-items:end}
+.cargo .lab{color:#bcd6e4;font-size:14px}
+.cargo .big{color:#fff}
+.cargo .big.acc{color:var(--acc)}
+.cargo input{background:#0a3149;color:#fff;border-color:#2f6b8b}
+.meter{height:10px;border-radius:99px;background:var(--line);overflow:hidden;min-width:60px}
+.meter i{display:block;height:100%;background:var(--sea2)}
+.meter i.warn{background:var(--warn)}
+.meter i.bad{background:var(--bad)}
+.ai{white-space:pre-wrap;font-size:15px;line-height:1.5;margin-top:10px}
+.muted{color:var(--mute);font-size:14px}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+/* bunker gauges */
+.gauges{display:flex;gap:10px;align-items:flex-end;padding:18px 16px 10px;overflow-x:auto;min-height:250px}
+.gauge{flex:1 0 70px;max-width:120px;display:grid;gap:6px;text-align:center;font-size:13px}
+.gauge .tk{height:150px;border:2px solid var(--ink);border-radius:10px 10px 6px 6px;position:relative;overflow:hidden;background:var(--bg)}
+.gauge .tk i{position:absolute;left:0;right:0;bottom:0;transition:height .5s}
+.gauge .tk b{position:absolute;left:0;right:0;top:6px;font:700 18px "Barlow Condensed",sans-serif}
+.gauge .nm{font-weight:600;line-height:1.2}
+/* bay plan */
+.bays{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.bays button{flex:none;min-width:58px;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:600 15px "Barlow Condensed",sans-serif;cursor:pointer;padding:4px 6px;display:grid;gap:3px}
+.bays button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
+.bays .meter{height:5px}
+.bay{display:grid;gap:3px;margin-top:10px}
+.bay .lbl{font:600 13px "Barlow Condensed",sans-serif;color:var(--mute);display:flex;align-items:center;justify-content:center}
+.cell{position:relative;height:42px;border:1px solid var(--line);border-radius:4px;background:var(--bg);padding:0;cursor:pointer;display:flex;overflow:hidden;color:#fff;font:600 13px "Barlow Condensed",sans-serif}
+.cell.na{visibility:hidden}
+.cell span{flex:1;display:flex;align-items:center;justify-content:center;border-right:1px dashed transparent}
+.cell span+span{border-left:1px dashed color-mix(in srgb,var(--ink) 30%,transparent)}
+.cell.rf::after{content:"";position:absolute;top:2px;right:2px;width:6px;height:6px;border-radius:50%;background:#7fd6ff}
+.cell.flag{outline:2px solid var(--bad);outline-offset:-2px}
+.cell.sel{outline:3px solid var(--acc);outline-offset:-3px}
+.hatch{grid-column:1/-1;height:6px;background:var(--ink);border-radius:2px;margin:3px 0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.paper{background:#fff;color:#111;border-radius:6px;padding:28px;box-shadow:0 1px 0 var(--line);max-width:900px;margin:0 auto;overflow-x:auto}
+.paper table th,.paper table td{color:#111;border-color:#ccc}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);max-width:min(560px,94vw);padding:20px}
+dialog::backdrop{background:rgb(4 20 30/.55)}
+details summary{cursor:pointer;font-weight:600;padding:6px 0}
+.tag{font-size:13px;padding:2px 8px;border-radius:6px;background:var(--sea);color:#fff;white-space:nowrap}
+@media print{header,.view:not(#v-reports),#v-reports .head,#v-reports .g2b>.panel{display:none!important}#v-reports{display:block!important}main{padding:0}.paper{box-shadow:none;max-width:none;padding:0}.g2b{display:block}}
+.ready{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin:0 0 16px;padding:0;list-style:none}
+.ready li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:14px;line-height:1.35}
+.ready b{display:block;font-size:15px}
+.ready i{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;color:#fff;font-size:13px}
+.ready .y i{background:var(--ok)}
+.ready .n i{background:var(--warn)}
+.ready .o i{background:var(--mute)}
+@media(max-width:980px){.g2,.g2b{grid-template-columns:minmax(0,1fr)}.cargo{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cargo>:first-child{grid-column:1/-1}}
+@media(max-width:600px){.top{grid-template-columns:minmax(0,1fr)}.sync{text-align:left}.fig{min-height:250px}.cargo{grid-template-columns:minmax(0,1fr)}table{font-size:14px}th,td{padding:6px 5px}.cell{height:36px;font-size:13px}.panel{padding:12px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="7" fill="#ff6a13"/><path d="M8 25h18M10 9v5M10 18v3M17 9v5M17 18v3M24 9v5M24 18v3" stroke="#0b3b55" stroke-width="2.6" stroke-linecap="round"/></svg><div>Marisurv<small>Draft · Bunker · Stowage</small></div></div>
+  <div class="vsel"><select id="vessel" aria-label="Navire actif"></select><span class="tag" id="vtype"></span></div>
+  <div class="sync"><button class="btn acc" id="inst" hidden style="min-height:38px;margin-bottom:4px">Installer l'application</button><div id="sync">Sauvegarde locale sur cet appareil</div></div>
+  <nav class="tabs" id="tabs">
+    <a href="#draft">Draft survey</a><a href="#bunker">Bunker survey</a><a href="#stowage">Plan de chargement</a><a href="#ship">Navire &amp; tables</a><a href="#reports">Rapports</a>
+  </nav>
+</header>
+<main>
+<section class="view" id="v-draft">
+  <div class="head"><div><h1>Pesée par tirants d'eau</h1><p>Méthode UN/ECE (ECE/ENERGY/19) : corrections aux perpendiculaires, moyenne des moyennes 1/8, 1re et 2e corrections d'assiette (Nemoto), correction de densité, déductibles.</p></div>
+    <div class="bar"><div class="seg" id="ds-which"><button data-w="initial">Initial</button><button data-w="final">Final</button></div><div class="seg" id="ds-op"><button data-op="load">Chargement</button><button data-op="disch">Déchargement</button></div></div></div>
+  <div class="g2">
+    <div class="panel pic"><div class="fig"><svg id="ds-svg" role="img" aria-label="Profil du navire et ligne de flottaison"></svg></div><div class="figcap" id="ds-cap"></div></div>
+    <aside class="panel res" id="ds-res"></aside>
+  </div>
+  <div class="g2b">
+    <div class="panel"><h2>Lectures</h2><div id="ds-in"></div></div>
+    <div class="panel"><h2>Feuille de calcul</h2><div class="scroll" id="ds-sheet"></div></div>
+  </div>
+  <div class="panel" style="margin-top:16px"><h2>Déductibles</h2><div id="ds-ded"></div></div>
+  <div class="cargo" id="ds-cargo"></div>
+  <div class="panel" style="margin-top:16px" id="ds-ai-box"><div class="bar" style="justify-content:space-between"><h2 style="margin:0">Revue d'expert</h2><button class="btn" data-ai="draft" hidden>Analyser avec l'IA</button></div><div class="ai muted" id="ds-ai">Les contrôles automatiques ci-dessus tournent en continu. L'analyse IA, quand elle est disponible, relit l'ensemble du calcul comme le ferait un expert senior.</div></div>
+</section>
+
+<section class="view" id="v-bunker">
+  <div class="head"><div><h1>Bunker survey</h1><p>Sondages ou creux, corrections d'assiette et de gîte, eau libre, VCF ASTM D1250 table 54B (54D pour lubrifiants), WCF = ρ15 − 0,0011.</p></div>
+    <div class="bar" id="bk-top"></div></div>
+  <div class="g2">
+    <div class="panel pic"><div class="gauges" id="bk-g"></div><div class="figcap"><span>Niveau observé par soute, couleur par produit</span><span id="bk-cap"></span></div></div>
+    <aside class="panel res" id="bk-res"></aside>
+  </div>
+  <div class="panel" style="margin-top:16px"><h2>Relevés par soute</h2><div class="scroll" id="bk-t"></div><p class="note">Lecture : sondage (S) ou creux (U) en mètres. Masse = V15 × WCF (tonnes métriques dans l'air). Les corrections d'assiette sont géométriques : remplacez-les par les tables de correction du chantier quand elles existent.</p></div>
+  <div class="panel" style="margin-top:16px"><div class="bar" style="justify-content:space-between"><h2 style="margin:0">Revue d'expert</h2><button class="btn" data-ai="bunker" hidden>Analyser avec l'IA</button></div><div class="ai muted" id="bk-ai">Comparez les quantités mesurées aux chiffres de bord (ROB) ou au BDN : l'écart et la tolérance s'affichent en direct.</div></div>
+</section>
+
+<section class="view" id="v-stowage">
+  <div class="head"><div><h1 id="st-h">Plan de chargement</h1><p id="st-p"></p></div><div class="bar" id="st-top"></div></div>
+  <div class="g2">
+    <div class="panel pic"><div class="fig"><svg id="st-svg" role="img" aria-label="Profil du navire chargé"></svg></div><div class="figcap" id="st-cap"></div></div>
+    <aside class="panel res" id="st-res"></aside>
+  </div>
+  <div class="panel" style="margin-top:16px" id="st-cargo"></div>
+  <div class="panel" style="margin-top:16px" id="st-strp"><div class="bar" style="justify-content:space-between"><h2 style="margin:0">Résistance longitudinale en eau calme</h2><div class="seg" id="sf-mode"><button data-m="sea">En mer</button><button data-m="port">Au port</button></div></div>
+    <div class="bar" id="sf-src" style="margin-top:8px"></div><div class="fig" style="min-height:400px;margin-top:8px"><svg id="sf-svg" role="img" aria-label="Courbes d'efforts tranchants et de moments fléchissants"></svg></div><div class="scroll" id="sf-tab" style="margin-top:10px"></div>
+    <p class="note">Convention : effort tranchant = intégrale de (poids − poussée) depuis la PPAR ; moment positif = arc (hogging), négatif = contre-arc (sagging). 1 t = 9,81 kN.</p></div>
+  <div class="panel" style="margin-top:16px"><h2>Consommables, ballast et constante</h2><div class="scroll" id="st-tk"></div><p class="note">Les carènes liquides (FSM) sont appliquées automatiquement à toute soute entre 2 % et 98 %. Efforts tranchants et moments fléchissants : à valider sur le loading computer approuvé par la société de classification.</p></div>
+  <div class="panel" style="margin-top:16px"><div class="bar" style="justify-content:space-between"><h2 style="margin:0">Revue d'expert</h2><button class="btn" data-ai="stow" hidden>Analyser avec l'IA</button></div><div class="ai muted" id="st-ai">Les critères de stabilité, la ligne de charge, l'assiette et les contrôles de cargaison sont évalués à chaque modification.</div></div>
+</section>
+
+<section class="view" id="v-ship">
+  <div class="head"><div><h1>Navire &amp; tables</h1><p>Caractéristiques, marques de tirant d'eau, carènes droites, cales et soutes. Collez les tables du livret de stabilité pour remplacer les valeurs estimées.</p></div>
+    <div class="bar"><button class="btn pri" id="sh-new">Nouveau navire</button><button class="btn" id="sh-dup">Dupliquer</button><button class="btn" id="sh-del">Supprimer</button></div></div>
+  <div id="sh-body"></div>
+</section>
+
+<section class="view" id="v-reports">
+  <div class="head"><div><h1>Rapports</h1><p>Rapports bilingues prêts à signer. Téléchargez en HTML puis imprimez en PDF depuis votre navigateur.</p></div>
+    <div class="bar"><div class="seg" id="rp-kind"><button data-k="draft">Draft survey</button><button data-k="bunker">Bunker</button><button data-k="stow">Condition de chargement</button></div></div></div>
+  <div class="g2b" style="margin-top:0;grid-template-columns:minmax(0,1fr) minmax(0,2fr)">
+    <div class="panel"><h2>En-tête du rapport</h2><div id="rp-meta"></div>
+      <h3>Export</h3><div class="bar"><button class="btn pri" id="rp-dl">Télécharger le rapport</button><button class="btn" id="rp-copy">Copier le texte</button></div>
+      <h3>Données</h3><div class="bar"><button class="btn" id="rp-json">Exporter tout (JSON)</button><label class="btn" for="rp-imp">Importer JSON</label><input type="file" id="rp-imp" accept=".json,application/json" hidden></div>
+      <p class="note" id="rp-msg"></p>
+      <h3>Application</h3><p class="muted" style="font-size:14px">Lien de l'application, à ouvrir dans Chrome ou Edge sur vos autres appareils. Les données restent sur chaque appareil : transférez-les avec Exporter / Importer JSON.</p><p><code id="app-url" style="font-size:14px"></code></p>
+      <div class="bar"><button class="btn" id="app-copy">Copier le lien</button></div>
+      <p class="muted" style="font-size:14px;margin-top:12px">Version hors ligne : un seul fichier HTML à envoyer par WhatsApp ou e-mail, qui s'ouvre dans un navigateur sans connexion.</p>
+      <label style="display:flex;gap:8px;align-items:center;font-size:15px;margin-bottom:8px"><input type="checkbox" id="app-data" checked style="width:20px;height:20px"> Inclure mes navires et mes relevés</label>
+      <div class="bar"><button class="btn acc" id="app-dl">Télécharger l'application hors ligne</button><button class="btn" id="rp-print" hidden>Imprimer / PDF</button></div><p class="note" id="app-msg"></p></div>
+    <div class="scroll"><div class="paper" id="rp-paper"></div></div>
+  </div>
+</section>
+</main>
+
+<dialog id="tkd" style="max-width:min(760px,96vw)"><form method="dialog"><h2 id="tkd-h">Tables de la soute</h2><div id="tkd-b"></div><p class="note" id="tkd-m"></p><div class="bar" style="justify-content:flex-end;margin-top:14px"><button class="btn" value="cancel" formnovalidate>Annuler</button><button class="btn pri" value="ok" id="tkd-ok">Enregistrer</button></div></form></dialog>
+<dialog id="dlg"><form id="dlg-f" method="dialog"><h2 id="dlg-h">Nouveau navire</h2><div id="dlg-b"></div><div class="bar" style="justify-content:flex-end;margin-top:16px"><button class="btn" value="cancel" formnovalidate>Annuler</button><button class="btn pri" value="ok" id="dlg-ok">Créer</button></div></form></dialog>
+
+<script data-own>
+{
+const PRISTINE=(()=>{try{const d=document.documentElement.cloneNode(true);d.querySelectorAll('script:not([data-own]),#seed,meta[http-equiv]').forEach(x=>x.remove());return'<!DOCTYPE html>\n'+d.outerHTML}catch(e){return''}})();
+const STANDALONE=!window.claude,APP_URL=/^https?:/.test(location.protocol)?location.origin+location.pathname.replace(/index\.html$/,''):'https://claude.ai/artifact/Dvq1J5LBjeu6jUkvwoAumQ';
+/* ---------- utilities ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const N=v=>{if(v==null)return NaN;if(typeof v==='number')return v;const s=String(v).trim().replace(/\s/g,'').replace(',','.');return s===''?NaN:+s};
+const ok=Number.isFinite;
+const F=(x,d=2)=>ok(x)?x.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
+const R=(x,d=2)=>Math.round(x*10**d)/10**d;
+const sum=a=>a.reduce((s,x)=>s+(ok(x)?x:0),0);
+const mean=a=>a.length?sum(a)/a.length:NaN;
+const uid=()=>Math.random().toString(36).slice(2,9);
+const reads=v=>String(v??'').replace(/,/g,'.').split(/[\/;\s]+/).map(x=>x===''?NaN:+x).filter(x=>ok(x)&&x>0);
+const TYPES={bulk:'Vraquier',container:'Porte-conteneurs',tanker:'Pétrolier / chimiquier',general:'Cargo général',mpp:'Multi-purpose',roro:'Ro-Ro',gas:'Gazier LPG/LNG',reefer:'Frigorifique'};
+const KIND={ballast:'Ballast',fw:'Eau douce',fuel:'Combustible',lo:'Lubrifiant'};
+const PRODC={HFO:'#7a3b1d',VLSFO:'#a2552a',MGO:'#d9a52b',LO:'#5d7f2f'};
+const PODC=['#1f6fd1','#e0542a','#12957a','#b6479b','#d39b12','#5b5fc7','#6f8a1e'];
+function interp(t,kx,x,ky){const n=t.length;if(!n||!ok(x))return NaN;if(n<2)return t[0][ky];let i=1;while(i<n-1&&x>t[i][kx])i++;const a=t[i-1],b=t[i];return a[ky]+(b[ky]-a[ky])*(x-a[kx])/((b[kx]-a[kx])||1)}
+const MC=new Map();
+function parseMatrix(txt){const ls=String(txt||'').trim().split(/\n/).map(l=>l.trim().split(/[;\t]+|\s+/).filter(x=>x!=='')).filter(l=>l.length);if(ls.length<3)return null;
+  const h=ls[0].map(N),n=ls[1].length,cols=(h.length===n?h.slice(1):h).filter(ok);if(!cols.length)return null;
+  const rows=ls.slice(1).map(r=>r.map(N)).filter(r=>r.length===cols.length+1&&r.every(ok)).map(r=>({k:r[0],v:r.slice(1)})).sort((a,b)=>a.k-b.k);return rows.length>=2?{cols,rows}:null}
+function pm(t){if(!t||!String(t).trim())return null;if(!MC.has(t)){if(MC.size>60)MC.clear();MC.set(t,parseMatrix(t))}return MC.get(t)}
+function interp2(M,k,c){const cs=M.cols,col=r=>{if(cs.length===1)return r.v[0];let i=1;while(i<cs.length-1&&c>cs[i])i++;return r.v[i-1]+(r.v[i]-r.v[i-1])*(c-cs[i-1])/((cs[i]-cs[i-1])||1)};
+  const rs=M.rows;let i=1;while(i<rs.length-1&&k>rs[i].k)i++;const a=col(rs[i-1]),b=col(rs[i]);return a+(b-a)*(k-rs[i-1].k)/((rs[i].k-rs[i-1].k)||1)}
+function parseRows(txt,min){return String(txt||'').split(/\n/).map(l=>l.trim().split(/[;\t]+|\s+/).filter(x=>x!=='').map(N)).filter(r=>r.length>=min&&r.slice(0,min).every(ok))}
+let seed=20261210;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+
+/* ---------- vessel model generator (estimated hydrostatics) ---------- */
+function hydroGen(p){const o=[],full=['bulk','tanker','gas'].includes(p.type),fine=['container','roro','reefer'].includes(p.type);
+  const lb=full?[0.028,0.02]:fine?[-0.004,-0.02]:[0.006,-0.006],lf=full?[0.012,-0.026]:fine?[-0.018,-0.045]:[-0.004,-0.03];
+  for(let t=1;t<=p.T+1.26;t+=0.25){const r=t/p.T,cb=p.Cb*(0.9+0.1*r),cw=p.Cw*(0.88+0.12*r),vol=p.L*p.B*t*cb*1.004,tpc=p.L*p.B*cw*1.025/100;
+    const kb=t*(5/6-cb/(3*cw)),bm=p.L*p.B**3*cw*cw/12/vol;
+    o.push({t:R(t,2),disp:Math.round(vol*1.025),tpc:R(tpc,2),lcf:R(p.L*(lf[0]+(lf[1]-lf[0])*r),2),mtc:R(7.8*tpc*tpc/p.B,1),lcb:R(p.L*(lb[0]+(lb[1]-lb[0])*r),2),km:R(kb+bm,2)})}
+  return o}
+const ttab=(cap,h,e)=>Array.from({length:11},(_,i)=>[R(h*i/10,2),R(cap*(i/10)**e,1)]);
+function makeVessel(p){const L=p.L,B=p.B,D=p.D,ty=p.type,v={id:uid(),name:p.name,imo:p.imo||'',flag:p.flag||'',type:ty,lbp:L,breadth:B,depth:D,tmax:p.T,keel:0,rhoTable:1.025,estimated:true,
+  marks:{f:R(0.017*L,2),a:R(0.033*L,2),m:R(0.002*L,2)},light:{w:p.light,lcg:R(-0.06*L,2),vcg:R(0.58*D,2)},hydro:hydroGen(p),holds:[],tanks:[],
+  ds:{op:'load',initial:{drafts:{},rho:'1.025',tanks:{},fuel:{}},final:{drafts:{},rho:'1.025',tanks:{},fuel:{}},bl:''},bk:{tanks:{},book:{},tol:'0.5',trim:'',list:'0'},str:{mode:'sea',ref:'mid',ls:'',bj:'',lim:''},st:{cargo:{},tk:{},constW:'',constX:'',constZ:'',rho:'1.025',gmReq:'0.15',boxes:[],pods:[]},meta:{}};
+  const xa=-L/2+0.17*L,xf=L/2-0.08*L,len=xf-xa,disp=hydroGen({...p,T:p.T}).slice(-6)[0].disp;
+  if(ty==='container'){const nb=Math.max(3,Math.floor(len/12.8)),rows=Math.max(4,Math.floor((B-1.6)/2.54)),tH=Math.max(2,Math.floor((D-1.6)/2.6));
+    v.ct={rows,tH,tD:Math.min(5,Math.max(3,Math.round(B/7))),zh:1.6,zd:R(D+1.7,2),lim:{h40:180,h20:120,d40:100,d20:70},rfDeck:[82,84],bays:[]};
+    for(let i=0;i<nb;i++)v.ct.bays.push({g:2+i*4,lcg:R(xf-6.4-i*(len/nb),2),hr:i===0?Math.max(2,rows-2):rows,hold:Math.floor(i/2)+1});
+    v.st.pods=[{c:'TGLFW'},{c:'BJCOO'},{c:'NGAPP'},{c:'GHTEM'}];
+  }else{const n=ty==='tanker'?6:ty==='gas'?4:ty==='bulk'?(L>215?7:L>165?5:4):ty==='roro'?3:4,k={bulk:0.62,tanker:0.6,gas:0.42,general:0.5,mpp:0.52,roro:0.55,reefer:0.45}[ty]||0.5;
+    const tot=L*B*D*k*(len/(0.75*L)),hl=len/n,nm=ty==='tanker'?'Citerne':ty==='gas'?'Cuve':ty==='roro'?'Pont':'Cale';
+    for(let i=0;i<n;i++){const f=i===0?0.86:i===n-1?0.94:1;const base={lcg:R(xf-hl*(i+0.5),2),len:R(hl,2),zb:R(ty==='roro'?D*0.3*i/n+1.6:0.09*D,2),zt:R(ty==='tanker'?D:D+1.6,2)};
+      if(ty==='tanker'){for(const s of['P','S'])v.holds.push({id:uid(),name:`${nm} ${i+1}${s}`,cap:Math.round(tot/n/2*f),maxT:0,...base})}
+      else v.holds.push({id:uid(),name:`${nm} ${i+1}`,cap:Math.round(tot/n*f/(f>0.9?1:0.93)*0.97),maxT:ty==='bulk'?Math.round(tot/n*f*1.25):0,...base})}}
+  const bal=disp*(ty==='bulk'?0.29:0.24)/1.025,fuel=disp*0.024,fw=disp*0.005,T=[];
+  const tk=(name,kind,cap,lcg,zb,h,e,w,l,xo,tcg,prod)=>T.push({id:uid(),name,kind,cap:Math.round(cap),lcg:R(lcg,2),zb:R(zb,2),h:R(h,2),tcg:R(tcg||0,2),xo:R(xo,2),yo:0,fi:Math.round(l*w**3/12),len:R(l,2),est:true,prod:prod||'',ref:R(h+0.4,2),table:ttab(cap,h,e)});
+  tk('Fore peak tank','ballast',bal*0.08,L/2-0.035*L,0,D*0.8,1.35,B*0.55,0.07*L,2.5);
+  for(let i=0;i<4;i++){const x=xf-len*(i+0.5)/4;for(const s of[-1,1])tk(`No.${i+1} WBT ${s<0?'P':'S'}`,'ballast',bal*0.84/8,x,0,D*0.38,1.25,B*0.45,len/4*0.9,len/8*0.8,s*B/4)}
+  tk('Aft peak tank','ballast',bal*0.08,-L/2+0.03*L,D*0.25,D*0.55,1.3,B*0.5,0.06*L,1.5);
+  for(const s of[-1,1])tk(`FW tank ${s<0?'P':'S'}`,'fw',fw/2,-L/2+0.06*L,D*0.45,3.2,1,4,6,0.8,s*(B/2-2.5));
+  for(const s of[-1,1])tk(`No.1 HFO ${s<0?'P':'S'}`,'fuel',fuel*0.34,xa+6,1.6,D*0.7,1.05,6,10,2,s*(B/2-3.5),'HFO');
+  tk('VLSFO deep tank','fuel',fuel*0.18,xa-4,1.6,D*0.5,1.0,8,6,1.5,-3,'VLSFO');
+  tk('HFO settling','fuel',fuel*0.04,xa-9,D*0.45,D*0.35,1,4,4,0.5,4,'HFO');
+  tk('HFO service','fuel',fuel*0.03,xa-12,D*0.45,D*0.35,1,4,3.5,0.5,4,'HFO');
+  tk('MGO storage','fuel',fuel*0.06,xa-8,1.6,4.2,1,5,5,1,-6,'MGO');
+  tk('MGO service','fuel',fuel*0.012,xa-13,D*0.45,3.0,1,3,3,0.5,-5,'MGO');
+  tk('ME LO storage','lo',fuel*0.012,xa-15,D*0.45,3.0,1,3,3,0.5,6,'LO');
+  v.tanks=T;return v}
+
+/* ---------- demo seeding ---------- */
+function demo(){
+  const a=makeVessel({name:'MV Kora Spirit',type:'bulk',L:192,B:32.26,D:18,T:13.3,Cb:0.84,Cw:0.91,light:10450,flag:'Panama'});
+  a.light={w:10450,lcg:-7.6,vcg:10.4};
+  const ini=a.ds.initial,fin=a.ds.final;
+  Object.assign(ini,{drafts:{fp:'5.04 / 5.08',fs:'5.08',mp:'5.96 / 6.00',ms:'6.04',ap:'6.82',as:'6.86 / 6.90'},rho:'1.0185',time:'07:40',sea:'Calme'});
+  Object.assign(fin,{drafts:{fp:'12.52 / 12.56',fs:'12.58',mp:'12.84',ms:'12.86 / 12.90',ap:'12.88',as:'12.92'},rho:'1.0190',time:'18:15',sea:'Légère houle'});
+  for(const t of a.tanks){if(t.kind==='ballast'){ini.tanks[t.id]={s:String(R(t.name.startsWith('Aft')?t.h*0.62:t.h*0.96,2)),rho:'1.0225'};fin.tanks[t.id]={s:'0.06',rho:'1.0225'}}
+    if(t.kind==='fw'){ini.tanks[t.id]={s:'2.40',rho:'1.000'};fin.tanks[t.id]={s:'1.85',rho:'1.000'}}}
+  ini.fuel={hfo:'812.4',mgo:'96.3',lo:'18.2',oth:'22.0'};fin.fuel={hfo:'768.9',mgo:'92.1',lo:'17.6',oth:'26.5'};
+  a.ds.bl='56 180';a.meta={port:'Conakry',place:'Mouillage extérieur',client:'Affréteur — exemple',cargo:'Bauxite en vrac',surveyor:'',company:'',date:'2026-12-08'};
+  const temps={HFO:41,VLSFO:38,MGO:27,LO:32},rh={HFO:'0.9883',VLSFO:'0.9614',MGO:'0.8568',LO:'0.8952'};
+  for(const t of a.tanks)if(t.kind==='fuel'||t.kind==='lo'){a.bk.tanks[t.id]={m:'s',val:String(R(t.h*(0.35+rnd()*0.4),2)),w:'0',temp:String(temps[t.prod]+Math.round(rnd()*4)),rho:rh[t.prod]}}
+  a.bk.date='2026-12-08';a.bk.port='Conakry';
+  const hs=[10900,11500,10600,11400,11100];a.holds.forEach((h,i)=>a.st.cargo[h.id]={t:String(hs[i]),sf:'0.70',d:'Bauxite'});
+  for(const t of a.tanks){const fr=t.kind==='fuel'?0.62:t.kind==='lo'?0.7:t.kind==='fw'?0.75:t.name.startsWith('Aft')?0.45:0;a.st.tk[t.id]={t:String(Math.round(t.cap*fr*(t.kind==='ballast'?1.025:t.kind==='fw'?1:0.95)))}}
+  a.st.constW='310';a.st.constX='-40';a.st.constZ='12';
+  const bc=bunkerCalc(a);a.bk.book={HFO:String(R(bc.byP.HFO*1.0042,1)),VLSFO:String(R(bc.byP.VLSFO*0.998,1)),MGO:String(R(bc.byP.MGO*1.011,1)),LO:String(R(bc.byP.LO*1.003,1))};
+  const b=makeVessel({name:'MV Lagune Express',type:'container',L:140,B:23.2,D:11.8,T:8.6,Cb:0.66,Cw:0.8,light:5350,flag:'Liberia'});
+  b.light={w:5350,lcg:-12.5,vcg:7.6};
+  const np=b.st.pods.length,rows=rowList(b.ct.rows);
+  for(const bay of b.ct.bays){const base=1+Math.floor(rnd()*(np-1));
+    for(const r of rows){if(!rowOk(b,bay,r,'h'))continue;
+      for(let i=0;i<b.ct.tH;i++){if(rnd()>0.97-i*0.05)break;let p=Math.min(np-1,Math.max(base,Math.round(np-1-i*(np-1-base)/Math.max(1,b.ct.tH-1)+(rnd()-0.5)*0.8)));if(rnd()<0.006)p=Math.floor(rnd()*np);addPair(b,bay.g,r,2+2*i,p,24-i*2.5)}
+      for(let j=0;j<b.ct.tD;j++){if(rnd()>0.93-j*0.12)break;let p=Math.min(base,Math.max(0,Math.round(base-j*base/Math.max(1,b.ct.tD-1)+(rnd()-0.5)*0.8)));if(rnd()<0.015)p=Math.floor(rnd()*np);
+        const bx=addPair(b,bay.g,r,82+2*j,p,17-j*2.2);if(j<2&&rnd()<0.14)bx.forEach(x=>x.ty='RF');if(rnd()<0.025)bx.forEach(x=>x.imo=['3','8','5.1','9'][Math.floor(rnd()*4)])}}}
+  for(const t of b.tanks){const fr=t.kind==='fuel'?0.55:t.kind==='fw'?0.7:t.kind==='lo'?0.6:t.name.startsWith('No.2')||t.name.startsWith('No.3')?1:0;b.st.tk[t.id]={t:String(Math.round(t.cap*fr*(t.kind==='ballast'?1.025:t.kind==='fw'?1:0.95)))}}
+  b.st.constW='180';b.st.constX='-30';b.st.constZ='9';
+  {const c0=condition(b),M=c0.Yc*c0.D,tk=b.tanks.find(t=>t.name===(M>0?'No.1 WBT P':'No.1 WBT S'));if(tk)b.st.tk[tk.id]={t:String(Math.min(Math.round(tk.cap*1.025),Math.round(Math.abs(M)/Math.abs(tk.tcg))))}}
+  const c=makeVessel({name:'MT Delta Pioneer',type:'tanker',L:176,B:32.2,D:18.6,T:12.2,Cb:0.81,Cw:0.9,light:9800,flag:'Marshall Islands'});
+  c.light={w:9800,lcg:-10.2,vcg:10.9};
+  c.holds.forEach(h=>c.st.cargo[h.id]={t:String(Math.round(h.cap*(h.name.includes(' 3')||h.name.includes(' 4')?0.84:0.93)/1.19)),sf:'1.19',d:'Gasoil 0,845'});
+  for(const t of c.tanks){const fr=t.kind==='fuel'?0.6:t.kind==='fw'?0.7:t.kind==='lo'?0.6:0;c.st.tk[t.id]={t:String(Math.round(t.cap*fr*(t.kind==='fw'?1:0.95)))}}
+  c.st.constW='260';c.st.constX='-45';c.st.constZ='11';
+  return {v:1,vessels:[a,b,c],vid:a.id,ui:{w:'initial',rp:'draft',bay:0,brush:{size:40,pod:0,w:'22',ty:'GP',imo:'',mode:'put'}},saved:0}}
+function addPair(v,g,r,t,p,w){const out=[];if(rnd()<0.22){for(const b of[g-1,g+1]){const x={b,r,t,w:R(Math.max(4,w*0.8+(rnd()-0.5)*8),1),p,ty:'GP',imo:''};v.st.boxes.push(x);out.push(x)}}else{const x={b:g,r,t,w:R(Math.max(5,w+(rnd()-0.5)*9),1),p,ty:rnd()<0.6?'HC':'GP',imo:''};v.st.boxes.push(x);out.push(x)}return out}
+
+/* ---------- state & persistence ---------- */
+const KEY='marisurv.state.v1';let S;
+try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}
+{const se=document.getElementById('seed');if(se){try{const j=JSON.parse(se.textContent);if(j?.vessels?.length&&(!S||(j.saved||0)>(S.saved||0)))S=j}catch(e){}}}
+if(!S||!S.vessels||!S.vessels.length)S=demo();
+for(const v of S.vessels){v.str??={mode:'sea',ref:'mid',ls:'',bj:'',lim:''};for(const t of v.tanks)t.len??=8}
+const cur=()=>S.vessels.find(v=>v.id===S.vid)||S.vessels[0];
+let saveT,dbRef=null;
+function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{S.saved=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  if(dbRef){try{await dbRef.set({json:JSON.stringify(S),saved:S.saved});$('#sync').textContent='Synchronisé · '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}catch(e){$('#sync').textContent='Sauvegarde locale uniquement'}}
+  else $('#sync').textContent='Enregistré · '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})},700)}
+function setPath(o,p,val){const k=p.split('.');let x=o;for(let i=0;i<k.length-1;i++){x[k[i]]??={};x=x[k[i]]}x[k[k.length-1]]=val}
+function getPath(o,p){return p.split('.').reduce((x,k)=>x==null?x:x[k],o)}
+const fld=(p,ph='',cls='n',extra='')=>`<input class="${cls}" inputmode="decimal" data-k="${p}" value="${esc(getPath(cur(),p)??'')}" placeholder="${esc(ph)}" ${extra}>`;
+
+/* ---------- hydrostatics ---------- */
+function hyd(v,t){const h=v.hydro;const o={};for(const k of['disp','tpc','lcf','mtc','lcb','km'])o[k]=interp(h,'t',t,k);o.out=!h.length||t<h[0].t||t>h[h.length-1].t;return o}
+function invDisp(v,D){const h=v.hydro;let lo=h[0].t-1,hi=h[h.length-1].t+1;for(let i=0;i<50;i++){const m=(lo+hi)/2;if(interp(h,'t',m,'disp')<D)lo=m;else hi=m}return(lo+hi)/2}
+function tankVol(tk,s,trim,list,L){if(!ok(s))return{v:NaN};const tb=tk.table,tm=pm(tk.trimTab),lm=pm(tk.listTab),U=!!tk.tabU,ref=N(tk.ref)||tk.h;
+  const key=x=>U?ref-x:x,lo=tb[0][0],hi=tb[tb.length-1][0];let sc=s,over=false,v,mode='geom';
+  if(tm){mode='table';let k=key(s);const a=tm.rows[0].k,b=tm.rows.at(-1).k;if(U?k<a:k>b)over=true;k=Math.max(a,Math.min(b,k));v=interp2(tm,k,trim||0)}
+  else{sc=s-(trim||0)/L*(tk.xo||0)-(lm?0:Math.tan((list||0)*Math.PI/180)*(tk.yo||0));if(sc<0)sc=0;let k=key(sc);if(U?k<lo:k>hi)over=true;k=Math.max(lo,Math.min(hi,k));v=interp(tb,0,k,1)}
+  if(lm&&list){v+=interp2(lm,key(s),list);mode=mode==='table'?'table':'mixed'}
+  return{sc,v:Math.max(0,v),over,mode}}
+
+/* ---------- draft survey engine ---------- */
+function dsCalc(v,sv){const W=[],L=v.lbp,d=sv.drafts||{},rd={};
+  if(!v.hydro.length)return{ok:false,W:[{l:'bad',t:'Aucune table hydrostatique pour ce navire (onglet Navire & tables).'}]};
+  for(const k of['fp','fs','mp','ms','ap','as']){const r=reads(d[k]);rd[k]={r,m:mean(r),amp:r.length>1?Math.max(...r)-Math.min(...r):0}}
+  const side=(p,s)=>ok(rd[p].m)&&ok(rd[s].m)?(rd[p].m+rd[s].m)/2:ok(rd[p].m)?rd[p].m:rd[s].m;
+  const Fo=side('fp','fs'),Mo=side('mp','ms'),Ao=side('ap','as');
+  if(![Fo,Mo,Ao].every(ok))return{ok:false,rd,W:[{l:'info',t:'Saisir au moins une lecture par repère : avant, milieu et arrière.'}]};
+  const{f:dF,a:dA,m:dM}=v.marks,LBM=L-dF-dA,tO=Ao-Fo;
+  const cF=-tO*dF/LBM,cA=tO*dA/LBM,cM=-tO*dM/LBM,Fc=Fo+cF,Ac=Ao+cA,Mc=Mo+cM,trim=Ac-Fc,mFA=(Fc+Ac)/2,defl=Mc-mFA,MMM=(Fc+Ac+6*Mc)/8,T=MMM-(v.keel||0);
+  const h=hyd(v,T),hp=hyd(v,T+0.5),hm=hyd(v,T-0.5),FTC=-trim*h.lcf*h.tpc*100/L,STC=50*trim*trim*(hp.mtc-hm.mtc)/L,D1=h.disp+FTC+STC;
+  const rho=N(sv.rho),rt=v.rhoTable||1.025,D2=D1*rho/rt;
+  const lp=ok(rd.mp.m)&&ok(rd.ms.m)?rd.mp.m-rd.ms.m:0,list=Math.atan(lp/v.breadth)*180/Math.PI;
+  const tk=[];let sig2=0;
+  for(const t of v.tanks.filter(t=>t.kind==='ballast'||t.kind==='fw')){const q=(sv.tanks||{})[t.id]||{};const s=N(q.s),r=N(q.rho)||(t.kind==='fw'?1:1.025),tv=tankVol(t,s,trim,0,L),m=tv.v*r;
+    if(ok(m)){const dv=(tankVol(t,Math.min(s+0.01,t.h),trim,0,L).v-tankVol(t,Math.max(0,s-0.01),trim,0,L).v);sig2+=(dv*r)**2}
+    tk.push({t,s,r,...tv,m});if(tv.over)W.push({l:'warn',t:`${t.name} : sondage au-delà de la table — plein ou erreur de lecture.`})}
+  const fu=sv.fuel||{},fuel={hfo:N(fu.hfo),mgo:N(fu.mgo),lo:N(fu.lo),oth:N(fu.oth)};
+  const ded=sum(tk.map(x=>x.m))+sum(Object.values(fuel)),net=D2-ded,cst=net-v.light.w;
+  const sd=0.01/Math.SQRT2,sM=Math.sqrt((sd*sd*2)/64+36*sd*sd/64);
+  sig2+=(sM*100*h.tpc)**2+(D1*0.0005/rt)**2+(0.005*sum(Object.values(fuel)))**2;
+  if(h.out)W.push({l:'bad',t:`Tirant moyen ${F(T,3)} m hors de la table hydrostatique : valeurs extrapolées.`});
+  if(Math.abs(trim)>0.01*L)W.push({l:'warn',t:`Assiette ${F(trim,2)} m > 1 % LBP : les corrections d'assiette perdent en précision, demander une assiette réduite si possible.`});
+  if(Math.abs(defl)>0.05)W.push({l:Math.abs(defl)>L/1000*1.5?'warn':'info',t:`${defl>0?'Contre-arc (sagging)':'Arc (hogging)'} de ${F(Math.abs(defl)*100,1)} cm, pris en compte par la moyenne 3/4.`});
+  if(Math.abs(list)>0.5)W.push({l:'warn',t:`Gîte de ${F(Math.abs(list),2)}° ${lp>0?'sur bâbord':'sur tribord'} : vérifier les soutes et reprendre les lectures après redressement.`});
+  if(!ok(rho))W.push({l:'bad',t:'Densité de l’eau de mer manquante.'});else if(rho<0.995||rho>1.032)W.push({l:'warn',t:`Densité ${F(rho,4)} inhabituelle : vérifier l'hydromètre et l'échantillon (prélevé à mi-tirant, des deux bords).`});
+  for(const k in rd)if(rd[k].amp>0.08)W.push({l:'warn',t:`Amplitude de ${F(rd[k].amp*100,0)} cm au repère ${({fp:'avant bd',fs:'avant td',mp:'milieu bd',ms:'milieu td',ap:'arrière bd',as:'arrière td'})[k]} : houle, multiplier les lectures ou utiliser un tube de lecture.`});
+  return{ok:true,rd,Fo,Mo,Ao,tO,LBM,cF,cA,cM,Fc,Mc,Ac,trim,defl,MMM,T,h,hp,hm,FTC,STC,D1,rho,rt,D2,list,tk,fuel,ded,net,cst,sig:Math.sqrt(sig2),W}}
+
+/* ---------- bunker engine (ASTM D1250 54B/54D) ---------- */
+function vcf(rho,T,prod){const r=rho<3?rho*1000:rho,dT=T-15;let a;
+  if(prod==='LO')a=0.6278/r;else if(r>=838.3127)a=186.9696/r/r+0.4862/r;else if(r>=787.5195)a=594.5418/r/r;else if(r>=770.352)a=-0.00336312+2680.3206/r/r;else a=346.4228/r/r+0.4388/r;
+  return R(Math.exp(-a*dT*(1+0.8*a*dT)),4)}
+function bunkerCalc(v){const bk=v.bk,L=v.lbp,trim=N(bk.trim)||0,list=N(bk.list)||0,rows=[],byP={};
+  for(const t of v.tanks.filter(t=>t.kind==='fuel'||t.kind==='lo')){const q=bk.tanks[t.id]||{},val=N(q.val),s=q.m==='u'?t.ref-val:val;
+    const tv=tankVol(t,s,trim,list,L),wv=ok(N(q.w))&&N(q.w)>0?tankVol(t,N(q.w),trim,list,L).v:0,gov=tv.v-wv,rho=N(q.rho),T=N(q.temp);
+    const k=ok(rho)&&ok(T)?vcf(rho,T,t.prod):NaN,gsv=gov*k,wcf=ok(rho)?(rho<3?rho:rho/1000)-0.0011:NaN,m=gsv*wcf;
+    rows.push({t,q,s,...tv,wv,gov,vcf:k,gsv,wcf,m,fill:tv.v/t.cap});byP[t.prod]=(byP[t.prod]||0)+(ok(m)?m:0)}
+  return{rows,byP,tot:sum(Object.values(byP))}}
+
+/* ---------- containers ---------- */
+function rowList(n){const a=[];for(let i=n%2?n-1:n;i>=2;i-=2)a.push(i);if(n%2)a.push(0);for(let i=1;i<=n-(n%2?0:1);i+=2)a.push(i);return a}
+function rowIdx(n,r){return r===0?0:Math.ceil(r/2)}
+function tcgOf(v,r){const n=v.ct.rows,k=rowIdx(n,r);if(!r)return 0;const off=n%2?2.54*k:1.27+2.54*(k-1);return r%2?off:-off}
+function rowOk(v,bay,r,side){const lim=side==='h'?bay.hr:v.ct.rows;const n=v.ct.rows;if(lim>=n)return true;return Math.abs(tcgOf(v,r))<=lim*1.27+0.1}
+function boxPos(v,x){const g=x.b%2?null:x.b;const bay=v.ct.bays.find(b=>b.g===(g??(v.ct.bays.find(b=>b.g===x.b+1)?x.b+1:x.b-1)));if(!bay)return null;
+  const lcg=g?bay.lcg:bay.lcg+(x.b<bay.g?3.05:-3.05),deck=x.t>=80,i=deck?(x.t-82)/2:(x.t-2)/2,z=(deck?v.ct.zd:v.ct.zh)+2.59*i+1.25;return{bay,lcg,z,y:tcgOf(v,x.r),deck}}
+const groupOf=b=>b%2?null:b;
+const halves=x=>x.b%2===0?['f','a']:null;
+function inGroup(x,g){return x.b===g||x.b===g-1||x.b===g+1}
+function boxesAt(v,g,r,t){return v.st.boxes.filter(x=>x.r===r&&x.t===t&&inGroup(x,g))}
+const halfOf=(x,g)=>x.b===g?'fa':x.b===g-1?'f':'a';
+const DGK=['1.1','1.3','1.4','2.1','2.2','2.3','3','4.1','4.2','4.3','5.1','5.2','6.1','6.2','7','8','9'];
+const DGT=['* * * 4 2 2 4 4 4 4 4 4 2 4 2 4 X','* * * 4 2 2 4 3 3 4 4 4 2 4 2 2 X','* * * 2 1 1 2 2 2 2 2 2 X 4 2 2 X','4 4 2 X X X 2 1 2 X 2 2 X 4 2 1 X','2 2 1 X X X 1 X 1 X X 1 X 2 1 X X','2 2 1 X X X 2 X 2 X X 2 X 2 1 X X','4 4 2 2 1 2 X X 2 1 2 2 X 3 2 X X','4 3 2 1 X X X X 1 X 1 2 X 3 2 1 X','4 3 2 2 1 2 2 1 X 1 2 2 1 3 2 1 X','4 4 2 X X X 1 X 1 X 2 2 X 2 2 1 X','4 4 2 2 X X 2 1 2 2 X 2 1 3 1 2 X','4 4 2 2 1 2 2 2 2 2 2 X 1 3 2 2 X','2 2 X X X X X X 1 X 1 1 X 1 X X X','4 4 4 4 2 2 3 3 3 2 3 3 1 X 3 3 X','2 2 2 2 1 1 2 2 2 2 1 2 X 3 X 2 X','4 2 2 1 X X X 1 1 1 2 2 X 3 2 X X','X X X X X X X X X X X X X X X X X'].map(r=>r.split(' ').map(x=>x==='X'?0:x==='*'?-1:+x));
+const REQ={1:'« Away from »',2:'« Separated from »',3:'« Separated by a complete compartment or hold from »',4:'« Separated longitudinally by an intervening complete compartment or hold from »'};
+function dgKeys(str){return String(str||'').split(/[\/,+\s]+/).filter(Boolean).map(c=>{c=c.toUpperCase().replace(/[^0-9.]/g,'');if(/^1(\.[125])?$/.test(c))return'1.1';if(/^1\.[36]/.test(c))return'1.3';if(/^1\.4/.test(c))return'1.4';if(c==='2')return'2.1';if(c==='4')return'4.1';if(c==='5')return'5.1';if(c==='6')return'6.1';return c}).filter(c=>DGK.includes(c))}
+function dgReq(a,b){let r=0,expl=false;for(const x of dgKeys(a))for(const y of dgKeys(b)){const q=DGT[DGK.indexOf(x)][DGK.indexOf(y)];if(q<0)expl=true;else r=Math.max(r,q)}return{r,expl}}
+function dgGeo(v,x){const ct=v.ct,k=ct.bays.findIndex(b=>inGroup(x,b.g));if(k<0)return null;const bay=ct.bays[k],sl=x.b===bay.g?[2*k,2*k+1]:x.b<bay.g?[2*k]:[2*k+1];return{k,sl,hold:bay.hold??(Math.floor(k/2)+1),deck:x.t>=80,a:tcgOf(v,x.r)/2.54,lcg:boxPos(v,x)?.lcg??bay.lcg}}
+function dgPair(v,A,B,req){const a=dgGeo(v,A),b=dgGeo(v,B);if(!a||!b)return null;const dfa=Math.min(...a.sl.flatMap(i=>b.sl.map(j=>Math.abs(i-j)))),dat=Math.round(Math.abs(a.a-b.a)),sameV=dfa===0&&dat===0,mixed=a.deck!==b.deck,bothH=!a.deck&&!b.deck,difH=a.hold!==b.hold,dist=Math.abs(a.lcg-b.lcg);
+  if(req<=1)return null;
+  if(req===2){if(mixed)return null;if(sameV)return'même ligne verticale sans pont intermédiaire';if(bothH&&difH)return null;if(dfa<=1&&dat<=1)return'au moins un emplacement de conteneur requis entre les deux';return null}
+  if(req===3){if(sameV&&!mixed)return'même ligne verticale interdite';if(bothH)return difH?null:'doivent être dans des cales différentes (une cloison)';if(mixed)return difH||dfa>=2?null:'cloison ou un emplacement longitudinal requis';return dfa>=2||dat>=3?null:'en pontée : 1 emplacement longitudinal ou 2 transversaux requis'}
+  if(dfa===0||(!mixed&&!bothH&&dfa<2&&dat>0&&dist<24))return'séparation transversale ou verticale interdite';
+  if(dist<24)return`distance longitudinale ${F(dist,1)} m < 24 m`;if(bothH&&Math.abs(a.hold-b.hold)<2)return'une cale complète intermédiaire est requise';if(mixed&&!difH)return'cloison requise';return null}
+function dgCheck(v){const L=v.st.boxes.filter(x=>dgKeys(x.imo).length),bad=[],notes=new Set();
+  for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const{r,expl}=dgReq(L[i].imo,L[j].imo);if(expl)notes.add('Explosifs entre eux : vérifier les groupes de compatibilité (IMDG 7.2.7).');
+    const why=r?dgPair(v,L[i],L[j],r):null;if(why)bad.push({a:L[i],b:L[j],r,why})}
+  if(L.some(x=>['OT','FR'].includes(x.ty)))notes.add('Conteneurs ouverts (OT/FR) chargés en marchandises dangereuses : les règles des engins ouverts (IMDG 7.4.3.3) sont plus strictes, contrôle manuel requis.');
+  return{list:L,bad,notes:[...notes]}}
+const posCode=x=>String(x.b).padStart(2,'0')+String(x.r).padStart(2,'0')+String(x.t).padStart(2,'0');
+function ctChecks(v){const out={over:new Set(),hatch:new Set(),stack:[],heavy:new Set(),rf:new Set(),imo:new Set(),msgs:[]},po=x=>x.p,lim=v.ct.lim;
+  for(const bay of v.ct.bays){const g=bay.g,bx=v.st.boxes.filter(x=>inGroup(x,g));const hold=bx.filter(x=>x.t<80),deck=bx.filter(x=>x.t>=80);
+    const minH=hold.length?Math.min(...hold.map(po)):99;for(const x of deck)if(x.p>minH)out.hatch.add(x);
+    for(const r of rowList(v.ct.rows))for(const part of[hold,deck]){for(const h of['f','a']){const st=part.filter(x=>x.r===r&&halfOf(x,g).includes(h)).sort((a,b)=>a.t-b.t);
+        for(let i=1;i<st.length;i++){for(let j=0;j<i;j++)if(st[i].p>st[j].p)out.over.add(st[i]);if(st[i].w-st[i-1].w>5)out.heavy.add(st[i])}
+        const w=sum(st.map(x=>x.b===g?x.w/2:x.w)),l=part===hold?lim.h20:lim.d20;if(w>l)out.stack.push({g,r,h,deck:part===deck,w,l})}}
+    for(const x of bx){if(x.ty==='RF'&&!(x.t>=80&&v.ct.rfDeck.includes(x.t)))out.rf.add(x)}
+  }
+  const dg=dgCheck(v);out.dg=dg;for(const d of dg.bad){out.imo.add(d.a);out.imo.add(d.b)}
+  return out}
+
+/* ---------- loading condition ---------- */
+function condition(v){const st=v.st,it=[],L=v.lbp;
+  it.push({n:'Navire lège',w:v.light.w,x:v.light.lcg,z:v.light.vcg,y:0});
+  const cw=N(st.constW);if(ok(cw)&&cw)it.push({n:'Constante',w:cw,x:N(st.constX)||0,z:N(st.constZ)||v.depth*0.6,y:0});
+  const holds=[];let cargo=0;
+  if(v.type==='container'&&v.ct){for(const x of st.boxes){const p=boxPos(v,x);if(!p)continue;it.push({n:'cnt',w:x.w,x:p.lcg,z:p.z,y:p.y,l20:x.b%2===1});cargo+=x.w}}
+  else for(const h of v.holds){const c=st.cargo[h.id]||{},w=N(c.t)||0,sf=N(c.sf)||0,vol=w*sf,fill=h.cap?vol/h.cap:0,z=h.zb+Math.min(fill,1)*(h.zt-h.zb)/2;holds.push({h,w,sf,vol,fill,z});if(w>0){it.push({n:h.name,w,x:h.lcg,z,y:0});cargo+=w}}
+  let fsm=0;const tks=[];
+  for(const t of v.tanks){const q=st.tk[t.id]||{},w=N(q.t)||0,r=t.kind==='ballast'?1.025:t.kind==='fw'?1:t.kind==='lo'?0.9:0.95,fill=t.cap?w/r/t.cap:0,slack=fill>0.02&&fill<0.98,f=slack?t.fi*r:0;fsm+=f;tks.push({t,w,fill,f,r});
+    if(w>0)it.push({n:t.name,w,x:t.lcg,z:t.zb+Math.min(fill,1)*t.h/2,y:t.tcg})}
+  const D=sum(it.map(i=>i.w)),X=sum(it.map(i=>i.w*i.x))/D,Z=sum(it.map(i=>i.w*i.z))/D,Yc=sum(it.map(i=>i.w*i.y))/D,rho=N(st.rho)||1.025,rt=v.rhoTable||1.025;
+  const T=invDisp(v,D*rt/rho),h=hyd(v,T),trim=D*(h.lcb-X)/(100*h.mtc),Ta=T+trim*(L/2+h.lcf)/L,Tf=Ta-trim,fsc=fsm/D,gm=h.km-Z-fsc,list=gm>0?Math.atan(Yc/gm)*180/Math.PI:NaN;
+  const dSum=interp(v.hydro,'t',v.tmax-(v.keel||0),'disp')*rho/rt,ballast=sum(tks.filter(x=>x.t.kind==='ballast').map(x=>x.w));
+  return{it,D,X,Z,Yc,T,h,trim,Ta,Tf,Tm:(Ta+Tf)/2,fsm,fsc,gm,list,cargo,holds,tks,dwt:D-v.light.w,rem:dSum-D,ballast,rho}}
+function stowChecks(v,c){const W=[],L=v.lbp,k=v.keel||0,req=N(v.st.gmReq)||0.15;
+  if(c.h.out)W.push({l:'bad',t:'Déplacement hors de la table hydrostatique.'});
+  if(c.gm<req)W.push({l:'bad',t:`GM corrigé ${F(c.gm,2)} m < ${F(req,2)} m requis : ballaster les doubles-fonds ou abaisser le centre de gravité.`});else W.push({l:'ok',t:`GM corrigé ${F(c.gm,2)} m ≥ ${F(req,2)} m (IS Code 2008, critère général ; 0,30 m pour le grain).`});
+  if(c.rem<0)W.push({l:'bad',t:`Marque d'été dépassée de ${F(-c.rem,0)} t : réduire la cargaison ou vérifier zone et saison de ligne de charge.`});
+  if(c.trim<-0.05)W.push({l:'warn',t:`Assiette sur l'avant de ${F(-c.trim,2)} m : à proscrire en navigation, reporter du poids vers l'arrière.`});
+  if(c.trim>0.015*L)W.push({l:'warn',t:`Assiette ${F(c.trim,2)} m > 1,5 % LBP.`});
+  if(c.cargo<1&&(c.Tm<2+0.02*L||c.trim>0.015*L))W.push({l:'warn',t:`Condition ballast : tirant milieu ${F(c.Tm+k,2)} m pour un minimum indicatif de ${F(2+0.02*L,2)} m (MARPOL I/18.2).`});
+  if(ok(c.list)&&Math.abs(c.list)>1)W.push({l:'warn',t:`Gîte statique ${F(Math.abs(c.list),1)}° ${c.list>0?'tribord':'bâbord'} : rééquilibrer les soutes ou la cargaison.`});
+  if(c.fsc>0.15)W.push({l:'info',t:`Carènes liquides : réduction de GM de ${F(c.fsc,2)} m. Limiter le nombre de soutes entamées.`});
+  if(v.type!=='container')for(const x of c.holds){if(x.fill>(v.type==='tanker'?0.98:1))W.push({l:'bad',t:`${x.h.name} : volume ${F(x.fill*100,1)} % de la capacité${v.type==='tanker'?' (max 98 %)':''}.`});if(x.h.maxT&&x.w>x.h.maxT)W.push({l:'bad',t:`${x.h.name} : ${F(x.w,0)} t > charge maximale de ${F(x.h.maxT,0)} t sur le plafond de ballast.`});if(x.sf>0&&x.sf<0.5&&x.w>0&&v.type==='bulk'){W.push({l:'info',t:'Cargaison lourde (FA < 0,5 m³/t) : vérifier le chargement en cales alternées autorisé par le manuel.'});break}}
+  return W}
+
+/* ---------- longitudinal strength ---------- */
+const C_IACS=L=>L<90?0.0792*L:L<=300?10.75-((300-L)/100)**1.5:10.75;
+function strLimits(v){const L=v.lbp,B=v.breadth,str=v.str??={mode:'sea',ref:'mid',ls:'',bj:'',lim:''},sh=str.ref==='ap'?-L/2:0,rows=parseRows(str.lim,4).map(r=>[r[0]+sh,...r.slice(1)]).sort((a,b)=>a[0]-b[0]);
+  if(rows.length>=2)return{src:'manuel',f:(x,port)=>{const c=port&&rows[0].length>=7?[4,5,6]:[1,2,3],g=j=>interp(rows,0,x,j);return{sf:Math.abs(g(c[0])),hog:Math.abs(g(c[1])),sag:Math.abs(g(c[2]))}}};
+  const C=C_IACS(L),Ds=interp(v.hydro,'t',v.tmax-(v.keel||0),'disp')||v.light.w*5,cb=Math.min(0.9,Math.max(0.5,Ds/(1.025*L*B*v.tmax))),Z=1.15*C*L*L*B*(cb+0.7)*1e-6,Mt=175e3*Z,hog=(Mt-190*C*L*L*B*cb*1e-3)/9.81,sag=(Mt-110*C*L*L*B*(cb+0.7)*1e-3)/9.81,sf=0.12*Ds;
+  return{src:'estimé',f:(x,port)=>{const a=(x+L/2)/L,e=a<0.4?a/0.4:a>0.65?(1-a)/0.35:1,k=port?1.6:1;return{sf:sf*(port?1.25:1)*(0.7+0.3*Math.min(1,e*1.5)),hog:Math.max(0.03,e)*hog*k,sag:Math.max(0.03,e)*sag*k}}}}
+function strength(v,c){const L=v.lbp,B=v.breadth,n=120,dx=L/n,x0=-L/2,w=new Float64Array(n),b=new Float64Array(n),str=v.str??={mode:'sea',ref:'mid',ls:'',bj:'',lim:''},sh=str.ref==='ap'?-L/2:0,W=[];
+  const add=(xa,xb,q)=>{if(!ok(q)||!q)return;xa=Math.max(x0,Math.min(-x0,xa));xb=Math.max(x0,Math.min(-x0,xb));if(xb-xa<dx){const i=Math.min(n-1,Math.max(0,Math.floor(((xa+xb)/2-x0)/dx)));w[i]+=q;return}const d=q/(xb-xa);for(let i=0;i<n;i++){const a=x0+i*dx,o=Math.min(a+dx,xb)-Math.max(a,xa);if(o>0)w[i]+=d*o}};
+  const ls=parseRows(str.ls,3);let lsrc='estimé';
+  if(ls.length){const tot=sum(ls.map(r=>r[2])),k=v.light.w/tot;if(Math.abs(k-1)>0.02)W.push({l:'warn',t:`Répartition du lège : total ${F(tot,0)} t ≠ lège ${F(v.light.w,0)} t, mise à l'échelle appliquée.`});ls.forEach(r=>add(r[0]+sh,r[1]+sh,r[2]*k));lsrc='manuel'}
+  else{const cc=6*v.light.lcg/L;for(let i=0;i<n;i++){const xi=2*(x0+(i+0.5)*dx)/L;w[i]+=v.light.w/L*Math.max(0,0.5+0.75*(1-xi*xi)+cc*xi)*dx}}
+  for(const it of c.it.slice(1)){let h=8;if(it.n==='cnt')h=it.w>0?3:3;const hold=v.holds.find(x=>x.name===it.n),tk=v.tanks.find(x=>x.name===it.n);if(hold)h=hold.len/2;else if(tk)h=(tk.len||8)/2;else if(it.n==='Constante')h=10;else if(it.n==='cnt')h=it.l20?3.05:6.1;add(it.x-h,it.x+h,it.w)}
+  const Wt=sum(Array.from(w)),Mw=sum(Array.from(w).map((q,i)=>q*(x0+(i+0.5)*dx))),xg=Mw/Wt,Tx=x=>c.Ta+(c.Tf-c.Ta)*(x-x0)/L,bj=pm(str.bj);
+  const cb=Math.min(0.95,Math.max(0.4,c.h.disp/((v.rhoTable||1.025)*L*B*Math.max(0.5,c.Tm)))),p=Math.min(0.92,Math.max(0,3*cb/0.98-2));
+  for(let i=0;i<n;i++){const x=x0+(i+0.5)*dx,xi=Math.abs(2*x/L),T=Math.max(0,Tx(x));b[i]=bj?Math.max(0,interp2(bj,T,x-sh))*c.rho*dx:B*T*(xi<p?1:1-0.92*((xi-p)/(1-p))**2)*dx}
+  const S0=sum(Array.from(b)),xs=i=>x0+(i+0.5)*dx,ksi=i=>2*xs(i)/L,S1=sum(Array.from(b).map((q,i)=>q*ksi(i))),X0=sum(Array.from(b).map((q,i)=>q*xs(i))),X1=sum(Array.from(b).map((q,i)=>q*xs(i)*ksi(i))),beta=(xg*S0-X0)/(X1-xg*S1),k=Wt/(S0+beta*S1);
+  for(let i=0;i<n;i++)b[i]=Math.max(0,b[i]*k*(1+beta*ksi(i)));const kb=Wt/sum(Array.from(b));for(let i=0;i<n;i++)b[i]*=kb;
+  if(Math.abs(beta)>0.35)W.push({l:'info',t:`Poussée : correction d'équilibre de ${F(Math.abs(beta)*100,0)} %. Saisir les courbes de Bonjean pour un calcul de précision.`});
+  const X=[],SF=[0],BM=[0];for(let i=0;i<=n;i++)X.push(x0+i*dx);for(let i=0;i<n;i++){SF.push(SF[i]+w[i]-b[i]);BM.push(BM[i]+(SF[i]+SF[i+1])/2*dx)}
+  const eS=SF[n],eM=BM[n];for(let i=0;i<=n;i++){SF[i]-=eS*i/n;BM[i]-=eM*i/n}
+  const lim=strLimits(v),port=str.mode==='port',LM=X.map(x=>lim.f(x,port)),mx={sf:0,bm:0,isf:0,ibm:0},Lmax=Math.max(...LM.map(l=>Math.max(l.hog,l.sag)));
+  const pS=i=>Math.abs(SF[i])/LM[i].sf,pB=i=>BM[i]>=0?BM[i]/LM[i].hog:-BM[i]/LM[i].sag;
+  for(let i=1;i<n;i++){if(pS(i)>mx.sf){mx.sf=pS(i);mx.isf=i}if(Math.max(LM[i].hog,LM[i].sag)>0.2*Lmax&&pB(i)>mx.bm){mx.bm=pB(i);mx.ibm=i}}
+  return{L,X,SF,BM,LM,mx,pS,pB,n,lsrc,lsrcB:bj?'Bonjean':'forme estimée',limsrc:lim.src,port,W,res:Math.abs(eM)/Math.max(1,...BM.map(Math.abs))}}
+function niceT(m){const p=10**Math.floor(Math.log10(m||1)),r=m/p;return(r>5?5:r>2?2:1)*p}
+function drawStr(svg,s){svg._s=s;const W=svg.clientWidth,H=svg.clientHeight;if(W<40||!s)return;const sm=W<520,pl=sm?50:74,pr=12,pt=26,pb=26,gap=40,ph=(H-pt-pb-gap)/2,X=x=>pl+(x+s.L/2)/s.L*(W-pl-pr);let g='';
+  const panel=(y0,vals,up,dn,lab,un,ix,pc)=>{const mx=Math.max(...vals.map(Math.abs),...up,...dn)*1.08||1,Y=q=>y0+ph/2-q/mx*ph/2,tk=niceT(mx*0.8);
+    let o=`<text x="${pl}" y="${y0-8}" font-size="14" font-weight="600" fill="var(--ink)" style="stroke:none">${lab}</text><line x1="${pl}" x2="${W-pr}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mute)"/>`;
+    for(const t of[-tk,tk])o+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${pl-6}" y="${Y(t)+4}" text-anchor="end" font-size="13" fill="var(--mute)">${F(t/(sm?1000:1),0)}${sm?'k':''}</text>`;
+    const path=a=>a.map((q,i)=>(i?'L':'M')+X(s.X[i]).toFixed(1)+','+Y(q).toFixed(1)).join('');
+    o+=`<path d="${path(up)}" fill="none" stroke="var(--bad)" stroke-dasharray="5 4"/><path d="${path(dn.map(q=>-q))}" fill="none" stroke="var(--bad)" stroke-dasharray="5 4"/>`;
+    o+=`<path d="${path(vals)}L${X(s.X.at(-1))},${Y(0)}L${X(s.X[0])},${Y(0)}Z" fill="var(--sea2)" opacity=".16"/><path d="${path(vals)}" fill="none" stroke="var(--sea2)" stroke-width="2.5"/>`;
+    const px=X(s.X[ix]),py=Y(vals[ix]),cl=pc>1?'var(--bad)':pc>0.9?'var(--warn)':'var(--ok)',tx=Math.min(W-pr-4,Math.max(pl+80,px));
+    o+=`<circle cx="${px}" cy="${py}" r="5" fill="${cl}"/><text x="${tx}" y="${vals[ix]>=0?py-10:py+20}" text-anchor="${tx<px+1&&tx>pl+80?'middle':'end'}" font-size="14" font-weight="600" fill="${cl}">${F(vals[ix],0)} ${un} · ${F(pc*100,0)} %</text>`;return o};
+  g+=panel(pt,s.SF,s.LM.map(l=>l.sf),s.LM.map(l=>l.sf),'Efforts tranchants (t)','t',s.mx.isf,s.mx.sf);
+  g+=panel(pt+ph+gap,s.BM,s.LM.map(l=>l.hog),s.LM.map(l=>l.sag),'Moments fléchissants (t·m) · + arc / − contre-arc','t·m',s.mx.ibm,s.mx.bm);
+  g+=`<text x="${X(-s.L/2)}" y="${H-6}" font-size="13" fill="var(--mute)">PPAR</text><text x="${X(0)}" y="${H-6}" text-anchor="middle" font-size="13" fill="var(--mute)">milieu</text><text x="${X(s.L/2)}" y="${H-6}" text-anchor="end" font-size="13" fill="var(--mute)">PPAV</text>`;
+  svg.innerHTML=g}
+const roStr=new ResizeObserver(es=>{for(const e of es)drawStr(e.target,e.target._s)});
+
+/* ---------- hull drawing ---------- */
+function hull(svg,v,o){svg._o=[v,o];const W=svg.clientWidth,H=svg.clientHeight;if(W<20||H<20)return;
+  const L=v.lbp,D=v.depth,x0=-L/2-0.045*L,x1=L/2+0.05*L,top=o.labels?52:22,bot=28,sx=(W-28)/(x1-x0);
+  const sup=v.type==='container'&&v.ct?v.ct.tD*2.6+3:14;let sy=(H-top-bot)/(D+sup+2);sy=Math.max(sx,Math.min(sy,sx*7));
+  const X=x=>14+(x-x0)*sx,yK=H-bot,Y=z=>yK-z*sy,P=(x,z)=>`${X(x).toFixed(1)},${Y(z).toFixed(1)}`;
+  const A=-L/2,Fp=L/2,hp=`M${P(A-0.035*L,D+1.4)}L${P(A-0.035*L,0.62*D)}Q${P(A-0.01*L,0.12*D)} ${P(A+0.05*L,0)}L${P(Fp-0.03*L,0)}Q${P(Fp+0.03*L,0)} ${P(Fp+0.028*L,0.3*D)}L${P(Fp+0.045*L,D+2.4)}L${P(Fp-0.09*L,D+2.4)}L${P(Fp-0.09*L,D)}L${P(A+0.13*L,D)}L${P(A+0.13*L,D+1.4)}Z`;
+  let s=`<defs><clipPath id="hc${svg.id}"><path d="${hp}"/></clipPath><linearGradient id="sea${svg.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a8cc0" stop-opacity=".38"/><stop offset="1" stop-color="#0b3b55" stop-opacity=".8"/></linearGradient></defs>`;
+  s+=`<path d="${hp}" fill="var(--hull)"/><g clip-path="url(#hc${svg.id})"><rect x="0" y="${Y(v.tmax)}" width="${W}" height="${H}" fill="var(--af)"/><rect x="0" y="${Y(v.tmax)-2}" width="${W}" height="3" fill="#e8ecef" opacity=".7"/>`;
+  if(o.cond&&v.type!=='container'){const col=v.type==='tanker'?'#d6a227':v.type==='gas'?'#9fc6db':'#b9895a';for(const x of o.cond.holds){const h=x.h,xa=h.lcg-h.len/2+0.6,xb=h.lcg+h.len/2-0.6,zt=Math.min(h.zt,D);
+      s+=`<rect x="${X(xa)}" y="${Y(zt)}" width="${(xb-xa)*sx}" height="${(zt-h.zb)*sy}" fill="#2c3a43" stroke="#5d717d" stroke-dasharray="3 3"/>`;
+      const fz=h.zb+Math.min(x.fill,1)*(zt-h.zb);if(x.w>0)s+=`<rect x="${X(xa)}" y="${Y(fz)}" width="${(xb-xa)*sx}" height="${(fz-h.zb)*sy}" fill="${col}"/>`}}
+  if(o.cond&&v.type==='container')s+=stacks(v,X,Y,sx,sy,false,o.sel);
+  s+='</g>';
+  if(v.type==='container'&&o.cond)s+=stacks(v,X,Y,sx,sy,true,o.sel);
+  else if(v.type==='tanker'||v.type==='gas'){s+=`<rect x="${X(A+0.14*L)}" y="${Y(D+1.2)}" width="${(L*0.74)*sx}" height="${Math.max(1.5,0.35*sy)}" fill="#7b8a93"/><rect x="${X(-3)}" y="${Y(D+3.5)}" width="${6*sx}" height="${3.5*sy}" fill="#55666f"/>`}
+  else{for(const h of v.holds){s+=`<rect x="${X(h.lcg-h.len*0.36)}" y="${Y(D+1.9)}" width="${h.len*0.72*sx}" height="${1.9*sy}" fill="#2d3c46" stroke="#53646e"/>`}
+    for(let i=0;i<v.holds.length-1;i++){if(v.type==='roro')break;const x=(v.holds[i].lcg+v.holds[i+1].lcg)/2;s+=`<line x1="${X(x)}" y1="${Y(D)}" x2="${X(x)}" y2="${Y(D+9)}" stroke="#c9d4da" stroke-width="${Math.max(2,0.9*sx)}"/><line x1="${X(x)}" y1="${Y(D+8)}" x2="${X(x+10)}" y2="${Y(D+15)}" stroke="#c9d4da" stroke-width="${Math.max(1.5,0.5*sx)}"/>`}}
+  const ax=A+0.005*L,aw=0.1*L,ah=Math.max(9,sup-3);s+=`<rect x="${X(ax)}" y="${Y(D+1.4+ah)}" width="${aw*sx}" height="${ah*sy}" fill="#eef2f4" stroke="#9fb0ba"/>`;
+  for(let k=1;k<Math.floor(ah/2.8);k++)s+=`<rect x="${X(ax+aw*0.12)}" y="${Y(D+1.4+ah-k*2.8)+1}" width="${aw*0.76*sx}" height="${Math.max(1.5,0.5*sy)}" fill="#2a4b5f"/>`;
+  s+=`<rect x="${X(ax+aw*0.05)}" y="${Y(D+1.4+ah+4)}" width="${aw*0.22*sx}" height="${4*sy}" fill="#22303a"/><rect x="${X(ax+aw*0.05)}" y="${Y(D+1.4+ah+3)}" width="${aw*0.22*sx}" height="${1.1*sy}" fill="var(--acc)"/>`;
+  if(o.dr){const{Fd,Ad,Md}=o.dr,dl=Md-(Fd+Ad)/2,z=x=>Ad+(Fd-Ad)*(x+L/2)/L+dl*(1-(2*x/L)**2);let p='';const xa=x0-14/sx,xb=x1+14/sx;for(let i=0;i<=48;i++){const x=xa+(xb-xa)*i/48;p+=(i?'L':'M')+P(x,z(x))}
+    s+=`<path class="wl" d="${p}L${W},${H}L0,${H}Z" fill="url(#sea${svg.id})"/><path class="wl" d="${p}" fill="none" stroke="#bfe6ff" stroke-width="2"/>`;
+    if(o.labels){const ms=[['AR',A+v.marks.a,o.labels.a],['MI',-v.marks.m,o.labels.m],['AV',Fp-v.marks.f,o.labels.f]];
+      for(const[n,x,val]of ms){if(!ok(val))continue;const zz=val,px=X(x);s+=`<line x1="${px}" y1="${Y(zz+0.9)}" x2="${px}" y2="${Y(zz-0.7)}" stroke="#fff" stroke-width="2"/>`;for(let k=-3;k<=4;k++)s+=`<line x1="${px}" y1="${Y(zz+k*0.2)}" x2="${px+(k%5?4:8)}" y2="${Y(zz+k*0.2)}" stroke="#fff"/>`;
+        const lx=Math.min(W-58,Math.max(58,px));s+=`<line x1="${px}" y1="${Y(zz+0.9)}" x2="${lx}" y2="${top-8}" stroke="var(--mute)" stroke-dasharray="2 3"/><rect x="${lx-52}" y="6" width="104" height="${top-14}" rx="6" fill="var(--bg)" stroke="var(--line)"/><text x="${lx}" y="${top/2+6}" text-anchor="middle" font-size="17" font-weight="600" fill="var(--ink)" style="stroke:none">${n} ${F(val,2)} m</text>`}}}
+  s+=`<text x="${X(A)}" y="${H-8}" text-anchor="middle" font-size="13" fill="#fff" style="stroke:none">PPAR</text><text x="${X(Fp)}" y="${H-8}" text-anchor="middle" font-size="13" fill="#fff" style="stroke:none">PPAV</text><text x="${X(0)}" y="${H-8}" text-anchor="middle" font-size="13" fill="#fff" style="stroke:none">⊗ milieu</text>`;
+  svg.innerHTML=s;return R(sy/sx,1)}
+function stacks(v,X,Y,sx,sy,deck,sel){let s='';const ct=v.ct;for(const bay of ct.bays){const bx=v.st.boxes.filter(x=>inGroup(x,bay.g)&&(x.t>=80)===deck);const nT=deck?ct.tD:ct.tH;
+    for(let i=0;i<nT;i++){const t=(deck?82:2)+2*i,lay=bx.filter(x=>x.t===t);if(!lay.length)continue;const cnt={};lay.forEach(x=>cnt[x.p]=(cnt[x.p]||0)+1);const p=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+      const z=(deck?ct.zd:ct.zh)+2.59*i;s+=`<rect x="${X(bay.lcg-6.1)+0.5}" y="${Y(z+2.55)}" width="${Math.max(1,12.2*sx-1)}" height="${Math.max(1,2.5*sy)}" fill="${PODC[p%PODC.length]}" opacity="${0.55+0.45*Math.min(1,lay.length/(ct.rows*1.5))}"/>`}
+    if(deck&&bay.g===sel)s+=`<rect x="${X(bay.lcg-6.3)}" y="${Y(ct.zd+ct.tD*2.6+0.6)}" width="${12.6*sx}" height="${(ct.tD*2.6+0.6+ (ct.zd-ct.zh))*sy}" fill="none" stroke="var(--acc)" stroke-width="2.5" rx="3"/>`}
+  return s}
+const roSvg=new ResizeObserver(es=>{for(const e of es){const o=e.target._o;if(o)hull(e.target,o[0],o[1])}});
+roSvg.observe($('#ds-svg'));roSvg.observe($('#st-svg'));
+
+/* ---------- views: draft ---------- */
+function ensureDs(v){v.ds??={op:'load',initial:{drafts:{},rho:'1.025',tanks:{},fuel:{}},final:{drafts:{},rho:'1.025',tanks:{},fuel:{}},bl:''}}
+function renderDraft(){const v=cur();ensureDs(v);const w=S.ui.w,p=`ds.${w}`;
+  document.querySelectorAll('#ds-which button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===w));
+  document.querySelectorAll('#ds-op button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.op===v.ds.op));
+  const ph=w==='initial'?'ex. 5.42 / 5.46':'ex. 11.92 / 11.96';
+  $('#ds-in').innerHTML=`<div class="dg"><span></span><span class="h">Bâbord</span><span class="h">Tribord</span><span class="h" style="text-align:right">Moyenne</span>
+    ${[['f','Avant'],['m','Milieu'],['a','Arrière']].map(([m,l])=>`<b>${l}</b>${fld(`${p}.drafts.${m}p`,ph,'n',`aria-label="${l} bâbord"`)}${fld(`${p}.drafts.${m}s`,ph,'n',`aria-label="${l} tribord"`)}<output id="dm-${m}">—</output><span class="amp" id="da-${m}"></span>`).join('')}</div>
+    <p class="note">Plusieurs lectures par repère (houle) : séparez-les par « / ». La moyenne est retenue.</p>
+    <div class="fgrid" style="margin-top:12px"><label class="f">Densité eau de mer (t/m³)${fld(`${p}.rho`,'1.0250')}</label><label class="f">Heure de lecture${fld(`${p}.time`,'hh:mm','',`inputmode="text"`)}</label>
+    <label class="f">État de la mer<select data-k="${p}.sea">${['Calme','Légère houle','Houle modérée','Agitée'].map(x=>`<option ${getPath(v,p+'.sea')===x?'selected':''}>${x}</option>`).join('')}</select></label></div>`;
+  const tks=v.tanks.filter(t=>t.kind==='ballast'||t.kind==='fw');
+  $('#ds-ded').innerHTML=`<div class="scroll"><table><thead><tr><th>Soute</th><th>Sondage (m)</th><th>Sond. corrigé</th><th>ρ (t/m³)</th><th>Volume m³</th><th>Masse t</th></tr></thead><tbody>
+    ${tks.map(t=>`<tr><td>${esc(t.name)} <span class="muted">${KIND[t.kind]}</span></td><td>${fld(`${p}.tanks.${t.id}.s`,'0.00')}</td><td id="dsc-${t.id}">—</td><td>${fld(`${p}.tanks.${t.id}.rho`,t.kind==='fw'?'1.000':'1.025')}</td><td id="dv-${t.id}">—</td><td id="dw-${t.id}">—</td></tr>`).join('')}
+    <tr class="sum"><td>Ballast + eau douce</td><td></td><td></td><td></td><td></td><td id="dw-tot">—</td></tr></tbody></table></div>
+    <div class="fgrid" style="margin-top:14px">${[['hfo','Fuel lourd (HFO/VLSFO) t'],['mgo','Gasoil (MGO/MDO) t'],['lo','Lubrifiants t'],['oth','Autres (slops, eaux grises) t']].map(([k,l])=>`<label class="f">${l}${fld(`${p}.fuel.${k}`,'0.0')}</label>`).join('')}</div>
+    <div class="bar" style="margin-top:12px"><button class="btn" id="ds-imp">Reprendre les combustibles du bunker survey</button><span class="muted" id="ds-impm"></span></div>`;
+  $('#ds-imp').onclick=()=>{const bc=bunkerCalc(v),f=getPath(v,p+'.fuel')||{};f.hfo=String(R((bc.byP.HFO||0)+(bc.byP.VLSFO||0),1));f.mgo=String(R(bc.byP.MGO||0,1));f.lo=String(R(bc.byP.LO||0,1));setPath(v,p+'.fuel',f);save();renderDraft();$('#ds-impm').textContent='Valeurs importées du bunker survey.'};
+  outDraft()}
+function outDraft(){const v=cur(),w=S.ui.w,ri=dsCalc(v,v.ds.initial),rf=dsCalc(v,v.ds.final),r=w==='initial'?ri:rf,light=v.ds.op==='load'?ri:rf;
+  if(r.rd)for(const m of['f','m','a']){const a=r.rd[m+'p'],b=r.rd[m+'s'],xs=[a.m,b.m].filter(ok);$('#dm-'+m).textContent=xs.length?F(mean(xs),3):'—';const amp=Math.max(a.amp,b.amp);$('#da-'+m).textContent=amp>0.001?`amplitude ${F(amp*100,0)} cm sur ${a.r.length+b.r.length} lectures`:''}
+  if(r.ok){for(const x of r.tk){$('#dsc-'+x.t.id).textContent=ok(x.sc)?F(x.sc,3):'—';$('#dv-'+x.t.id).textContent=F(x.v,1);$('#dw-'+x.t.id).textContent=F(x.m,1)}$('#dw-tot').textContent=F(sum(r.tk.map(x=>x.m)),1)}
+  const ex=r.ok?hull($('#ds-svg'),v,{dr:{Fd:r.Fc,Ad:r.Ac,Md:r.Mc},labels:{f:r.Fo,m:r.Mo,a:r.Ao}}):hull($('#ds-svg'),v,{});
+  $('#ds-cap').innerHTML=`<span>${esc(v.name)} · LBP ${F(v.lbp,2)} m · marques AV ${F(v.marks.f,2)} m / AR ${F(v.marks.a,2)} m des perpendiculaires</span><span>Échelle verticale ×${ex||1}</span>`;
+  const isLight=r===light;
+  $('#ds-res').innerHTML=r.ok?`<div class="lab">Déplacement corrigé densité · ${w==='initial'?'initial':'final'}</div><div class="big">${F(r.D2,1)}<small>t</small></div>
+    <div class="rows"><span>Moyenne des moyennes (MMM)</span><span>${F(r.MMM,3)} m</span><span>Assiette corrigée</span><span>${F(r.trim,3)} m ${r.trim>0.001?'arrière':r.trim<-0.001?'avant':''}</span><span>${r.defl>=0?'Contre-arc (sag)':'Arc (hog)'}</span><span>${F(Math.abs(r.defl)*100,1)} cm</span><span>Gîte</span><span>${F(Math.abs(r.list),2)}°</span>
+    <span>Déductibles</span><span>${F(r.ded,1)} t</span><span><b>Déplacement net</b></span><span>${F(r.net,1)} t</span><span>${isLight?'<b>Constante</b>':'Navire lège'}</span><span>${isLight?F(r.cst,1)+' t':F(v.light.w,0)+' t'}</span><span>Incertitude (1σ)</span><span>± ${F(r.sig,1)} t</span></div>
+    <ul class="alerts">${r.W.map(x=>`<li class="${x.l}">${esc(x.t)}</li>`).join('')}${isLight&&(r.cst<0||r.cst>0.03*v.light.w)?`<li class="warn">Constante ${F(r.cst,0)} t hors de la plage usuelle (0 à 3 % du lège) : contrôler sondages, densité et lectures.</li>`:''}${r.W.length?'':'<li class="ok">Aucune anomalie détectée sur cette pesée.</li>'}</ul>`
+    :`<div class="lab">Pesée ${w==='initial'?'initiale':'finale'}</div><div class="big" style="color:var(--mute)">—</div><ul class="alerts">${r.W.map(x=>`<li class="${x.l}">${esc(x.t)}</li>`).join('')}</ul>`;
+  const col=(x,k,d)=>x.ok?F(typeof k==='function'?k(x):x[k],d):'—',cls=c=>c===w?' class="cur"':'';
+  const rows=[['Avant observé',x=>x.Fo,3],['Correction AV',x=>x.cF,3],['Avant corrigé (PPAV)',x=>x.Fc,3],['Milieu observé',x=>x.Mo,3],['Correction milieu',x=>x.cM,3],['Milieu corrigé',x=>x.Mc,3],['Arrière observé',x=>x.Ao,3],['Correction AR',x=>x.cA,3],['Arrière corrigé (PPAR)',x=>x.Ac,3],
+    ['Assiette observée',x=>x.tO,3],['Longueur entre marques',x=>x.LBM,2],['Assiette corrigée',x=>x.trim,3],['Moyenne AV/AR',x=>(x.Fc+x.Ac)/2,3],['Flèche (+ contre-arc)',x=>x.defl,3],['MMM (AV+AR+6·MI)/8',x=>x.MMM,3],['Correction de quille',x=>-(v.keel||0),3],['Tirant hydrostatique',x=>x.T,3],
+    ['Déplacement table',x=>x.h.disp,1],['TPC',x=>x.h.tpc,2],['LCF (+ AV du milieu)',x=>x.h.lcf,2],['MTC +0,5 m',x=>x.hp.mtc,1],['MTC −0,5 m',x=>x.hm.mtc,1],['1re corr. d\'assiette',x=>x.FTC,1],['2e corr. d\'assiette',x=>x.STC,1],['Déplacement corrigé assiette',x=>x.D1,1],['Densité observée',x=>x.rho,4],['Déplacement corrigé densité',x=>x.D2,1],['Total déductibles',x=>x.ded,1],['Déplacement net',x=>x.net,1]];
+  $('#ds-sheet').innerHTML=`<table class="sheet"><thead><tr><th>Étape</th><th${cls('initial')}>Initial</th><th${cls('final')}>Final</th></tr></thead><tbody>${rows.map(([l,k,d])=>`<tr${/corrigé|MMM|net/.test(l)?'':' class="sub"'}><td>${l}</td><td${cls('initial')}>${col(ri,k,d)}</td><td${cls('final')}>${col(rf,k,d)}</td></tr>`).join('')}</tbody></table>`;
+  const cg=ri.ok&&rf.ok?(v.ds.op==='load'?rf.net-ri.net:ri.net-rf.net):NaN,sg=ri.ok&&rf.ok?Math.hypot(ri.sig,rf.sig):NaN,bl=N(v.ds.bl),dd=cg-bl,pc=dd/bl*100;
+  $('#ds-cargo').innerHTML=`<div><div class="lab">Cargaison ${v.ds.op==='load'?'chargée':'déchargée'} selon pesée</div><div class="big acc">${F(cg,1)}<small style="color:#bcd6e4">t</small></div><div class="lab">± ${F(sg,1)} t (1σ) · ${ok(cg)&&cg?F(sg/cg*100,2):'—'} % · net initial ${F(ri.net,1)} t → final ${F(rf.net,1)} t</div></div>
+    <label class="f"><span class="lab">Chiffre connaissement (B/L) t</span>${fld('ds.bl','ex. 55 000')}</label>
+    <div><div class="lab">Écart pesée − B/L</div><div class="big" style="font-size:36px;color:${!ok(pc)?'#fff':Math.abs(pc)>0.5?'#ff9a85':'#8ff0c4'}">${ok(dd)?(dd>0?'+':'')+F(dd,1)+' t':'—'}</div><div class="lab">${ok(pc)?`${pc>0?'+':''}${F(pc,2)} % ${Math.abs(pc)>0.5?'· au-delà de ±0,5 % : émettre des réserves':'· dans la tolérance usuelle ±0,5 %'}`:'Saisir le chiffre B/L pour comparer'}</div></div>`;}
+
+/* ---------- views: bunker ---------- */
+function renderBunker(){const v=cur(),bk=v.bk;
+  $('#bk-top').innerHTML=`<label class="f">Date${fld('bk.date','aaaa-mm-jj','',`type="date"`)}</label><label class="f">Port${fld('bk.port','Port','',`inputmode="text"`)}</label><label class="f">Assiette (m, + arrière)${fld('bk.trim','0.00')}</label><label class="f">Gîte (°, + tribord)${fld('bk.list','0.0')}</label><button class="btn" id="bk-trim" style="align-self:end">Assiette du draft survey</button>`;
+  $('#bk-trim').onclick=()=>{const r=dsCalc(v,v.ds[S.ui.w]);if(r.ok){bk.trim=String(R(r.trim,2));bk.list=String(R(r.list*(r.list>0?-1:-1),1));save();renderBunker()}};
+  const rows=v.tanks.filter(t=>t.kind==='fuel'||t.kind==='lo');
+  $('#bk-t').innerHTML=rows.length?`<table><thead><tr><th>Soute</th><th>Produit</th><th>S/U</th><th>Lecture m</th><th>Eau m</th><th>T °C</th><th>ρ15 kg/l</th><th>Sond. corr.</th><th>V obs m³</th><th>VCF</th><th>V15 m³</th><th>WCF</th><th>Masse t</th></tr></thead><tbody>
+    ${rows.map(t=>{const p=`bk.tanks.${t.id}`;return`<tr><td>${esc(t.name)}</td><td><span class="pill" style="color:${PRODC[t.prod]||'inherit'}">${esc(t.prod)}</span></td><td><select data-k="${p}.m" aria-label="Mode">${['s','u'].map(m=>`<option value="${m}" ${(getPath(v,p+'.m')||'s')===m?'selected':''}>${m==='s'?'Sond.':'Creux'}</option>`).join('')}</select></td>
+      <td>${fld(p+'.val','0.00')}</td><td>${fld(p+'.w','0.00')}</td><td>${fld(p+'.temp','°C')}</td><td>${fld(p+'.rho','0.9xxx')}</td><td id="bs-${t.id}"></td><td id="bv-${t.id}"></td><td id="bf-${t.id}"></td><td id="b15-${t.id}"></td><td id="bw-${t.id}"></td><td id="bm-${t.id}"></td></tr>`}).join('')}
+    </tbody></table>`:'<p class="muted">Aucune soute à combustible définie. Ajoutez-en dans Navire & tables.</p>';
+  outBunker()}
+function outBunker(){const v=cur(),bc=bunkerCalc(v),tol=N(v.bk.tol)||0.5;
+  for(const r of bc.rows){const id=r.t.id;if(!$('#bs-'+id))continue;$('#bs-'+id).textContent=F(r.sc,3);$('#bv-'+id).textContent=F(r.gov,3);$('#bf-'+id).textContent=F(r.vcf,4);$('#b15-'+id).textContent=F(r.gsv,3);$('#bw-'+id).textContent=F(r.wcf,4);$('#bm-'+id).textContent=F(r.m,2)}
+  $('#bk-g').innerHTML=bc.rows.map(r=>`<div class="gauge"><div class="tk"><i style="height:${ok(r.fill)?Math.min(100,r.fill*100):0}%;background:${PRODC[r.t.prod]||'#888'}"></i><b style="color:${(r.fill||0)>0.8?'#fff':'var(--ink)'}">${ok(r.fill)?F(r.fill*100,0)+' %':'—'}</b></div><span class="nm">${esc(r.t.name)}</span><span>${F(r.m,1)} t</span></div>`).join('');
+  $('#bk-cap').textContent=`Assiette ${F(N(v.bk.trim)||0,2)} m · gîte ${F(N(v.bk.list)||0,1)}°`;
+  const ps=Object.keys(bc.byP);
+  $('#bk-res').innerHTML=`<div class="lab">Total mesuré à bord</div><div class="big">${F(bc.tot,1)}<small>t</small></div>
+    <div class="scroll"><table style="margin-top:12px"><thead><tr><th>Produit</th><th>Mesuré t</th><th>Bord/BDN t</th><th>Écart</th></tr></thead><tbody>${ps.map(p=>{const b=N(v.bk.book?.[p]),d=bc.byP[p]-b,pc=d/b*100,st=!ok(pc)?'':Math.abs(pc)>tol?'bad':Math.abs(pc)>tol/2?'warn':'ok';
+      return`<tr><td><span class="pill" style="color:${PRODC[p]}">${p}</span></td><td>${F(bc.byP[p],1)}</td><td>${fld('bk.book.'+p,'t')}</td><td>${ok(pc)?`<span class="pill ${st}">${d>0?'+':''}${F(d,1)} t · ${F(pc,2)} %</span>`:'—'}</td></tr>`}).join('')}</tbody></table></div>
+    <label class="f" style="margin-top:10px;max-width:220px">Tolérance d'écart (%)${fld('bk.tol','0.5')}</label>
+    <ul class="alerts">${bc.rows.filter(r=>r.over).map(r=>`<li class="warn">${esc(r.t.name)} : lecture au-delà de la table de jauge.</li>`).join('')}${bc.rows.filter(r=>ok(N(r.q.temp))&&N(r.q.temp)>60).map(r=>`<li class="warn">${esc(r.t.name)} : ${r.q.temp} °C, vérifier le thermomètre (au-delà de la plage usuelle de stockage).</li>`).join('')}${bc.rows.filter(r=>!ok(r.m)).length?`<li class="info">${bc.rows.filter(r=>!ok(r.m)).length} soute(s) incomplète(s) : lecture, température ou densité manquante.</li>`:''}</ul>
+    <button class="btn" id="bk-to-ds" style="margin-top:12px">Envoyer au draft survey (${S.ui.w==='initial'?'initial':'final'})</button>`;
+  $('#bk-to-ds').onclick=()=>{const f=v.ds[S.ui.w].fuel??={};f.hfo=String(R((bc.byP.HFO||0)+(bc.byP.VLSFO||0),1));f.mgo=String(R(bc.byP.MGO||0,1));f.lo=String(R(bc.byP.LO||0,1));save();$('#bk-to-ds').textContent='Transféré ✓'}}
+
+/* ---------- views: stowage ---------- */
+function renderStow(){const v=cur(),st=v.st,isC=v.type==='container'&&v.ct;
+  $('#st-h').textContent=isC?'Plan d’arrimage conteneurs':'Plan de chargement';
+  $('#st-p').textContent=isC?'Bay plan interactif : placement par baie, contrôles d’overstow, de poids de pile, de reefers et de ségrégation IMDG, stabilité en direct.':v.type==='tanker'||v.type==='gas'?'Répartition par citerne, limite de remplissage 98 %, assiette et stabilité en direct. Facteur d’arrimage = 1/densité.':'Répartition par cale, facteur d’arrimage, charge maximale au plafond, optimisation automatique de l’assiette.';
+  $('#st-top').innerHTML=`<label class="f">Densité eau (t/m³)${fld('st.rho','1.025')}</label><label class="f">GM requis (m)${fld('st.gmReq','0.15')}</label>`;
+  if(isC)renderBay();else{const hs=v.holds;
+    $('#st-cargo').innerHTML=`<div class="bar" style="justify-content:space-between"><h2 style="margin:0">${v.type==='tanker'?'Citernes à cargaison':'Cales'}</h2><div class="bar"><label class="f" style="width:150px">Total visé (t)<input class="n" id="ap-t" inputmode="decimal" value="${esc(st.apT||'')}"></label><label class="f" style="width:150px">Assiette visée (m)<input class="n" id="ap-trim" inputmode="decimal" value="${esc(st.apTrim||'0.50')}"></label><label class="f" style="width:110px">FA (m³/t)<input class="n" id="ap-sf" inputmode="decimal" value="${esc(st.apSf||'')}"></label><button class="btn acc" id="ap-go" style="align-self:end">Optimiser la répartition</button></div></div>
+    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>${v.type==='tanker'?'Citerne':'Cale'}</th><th class="l">Marchandise</th><th>Tonnage t</th><th>FA m³/t</th><th>Volume m³</th><th>Capacité m³</th><th class="l">Remplissage</th><th>Max t</th><th>LCG m</th></tr></thead>
+    <tbody>${hs.map(h=>`<tr><td>${esc(h.name)}</td><td class="l">${fld(`st.cargo.${h.id}.d`,'—','',`inputmode="text" style="min-width:9em;text-align:left"`)}</td><td>${fld(`st.cargo.${h.id}.t`,'0')}</td><td>${fld(`st.cargo.${h.id}.sf`,'0.00')}</td><td id="hv-${h.id}"></td><td>${F(h.cap,0)}</td><td class="l" style="min-width:140px"><div class="bar" style="flex-wrap:nowrap"><div class="meter" style="flex:1"><i id="hm-${h.id}"></i></div><span id="hp-${h.id}" style="width:4.5em;text-align:right"></span></div></td><td>${h.maxT?F(h.maxT,0):'—'}</td><td>${F(h.lcg,2)}</td></tr>`).join('')}
+    <tr class="sum"><td>Total</td><td></td><td id="hs-t"></td><td></td><td id="hs-v"></td><td>${F(sum(hs.map(h=>h.cap)),0)}</td><td></td><td></td><td></td></tr></tbody></table></div><p class="note" id="ap-msg">L'optimiseur répartit le total visé au prorata des capacités, puis transfère du tonnage entre cales extrêmes jusqu'à l'assiette visée, dans le respect des volumes et charges maximales.</p>`;
+    $('#ap-go').onclick=()=>{st.apT=$('#ap-t').value;st.apTrim=$('#ap-trim').value;st.apSf=$('#ap-sf').value;autoPlan(v,N(st.apT),N(st.apTrim)||0,N(st.apSf));save();renderStow()}}
+  const tk=v.tanks;$('#st-tk').innerHTML=`<table><thead><tr><th>Soute</th><th class="l">Type</th><th>Quantité t</th><th>Capacité m³</th><th class="l">Remplissage</th><th>FSM t·m</th><th>LCG m</th></tr></thead><tbody>
+    ${tk.map(t=>`<tr><td>${esc(t.name)}</td><td class="l">${KIND[t.kind]}</td><td>${fld(`st.tk.${t.id}.t`,'0')}</td><td>${F(t.cap,0)}</td><td class="l" style="min-width:130px"><div class="bar" style="flex-wrap:nowrap"><div class="meter" style="flex:1"><i id="tm-${t.id}"></i></div><span id="tp-${t.id}" style="width:4em;text-align:right"></span></div></td><td id="tf-${t.id}"></td><td>${F(t.lcg,2)}</td></tr>`).join('')}
+    <tr><td>Constante (stores, équipage)</td><td class="l">Poids · LCG · VCG</td><td>${fld('st.constW','t')}</td><td>${fld('st.constX','LCG')}</td><td>${fld('st.constZ','VCG')}</td><td></td><td></td></tr></tbody></table>
+    <div class="bar" style="margin-top:10px"><button class="btn" id="st-cst">Constante issue du draft survey</button><span class="muted" id="st-cstm"></span></div>`;
+  $('#st-cst').onclick=()=>{const r=dsCalc(v,v.ds.op==='load'?v.ds.initial:v.ds.final);if(r.ok){st.constW=String(R(r.cst,0));save();renderStow();$('#st-cstm').textContent='Constante reprise de la pesée lège.'}else $('#st-cstm').textContent='Pesée lège incomplète.'};
+  outStow()}
+function autoPlan(v,total,target,sf){const st=v.st,H=v.holds;if(!H.length||!ok(total)||total<=0)return;
+  H.forEach(h=>{const c=st.cargo[h.id]??={};if(ok(sf)&&sf>0)c.sf=String(sf);if(!ok(N(c.sf)))c.sf='1.00'});
+  const cap=H.map(h=>Math.min(h.cap*(v.type==='tanker'?0.98:1)/N(st.cargo[h.id].sf),h.maxT||1e12)),tc=sum(cap),T=Math.min(total,tc);let w=cap.map(c=>T*c/tc);
+  const apply=()=>H.forEach((h,i)=>st.cargo[h.id].t=String(Math.round(w[i])));
+  const ord=H.map((h,i)=>i).sort((a,b)=>H[b].lcg-H[a].lcg);let c;
+  for(let it=0;it<60;it++){apply();c=condition(v);const err=c.trim-target;if(Math.abs(err)<0.01)break;const dM=err*100*c.h.mtc;let moved=false;
+    const fw=dM>0,srcs=fw?[...ord].reverse():ord,dsts=fw?ord:[...ord].reverse();
+    for(const s of srcs){if(w[s]<1)continue;for(const d of dsts){if(d===s||cap[d]-w[d]<1)continue;const lev=Math.abs(H[d].lcg-H[s].lcg);if(lev<1||(fw?H[d].lcg<=H[s].lcg:H[d].lcg>=H[s].lcg))continue;
+      const q=Math.min(Math.abs(dM)/lev,w[s],cap[d]-w[d]);w[s]-=q;w[d]+=q;moved=true;break}if(moved)break}if(!moved)break}
+  apply();c=condition(v);st.apMsg=`Répartition calculée : ${F(sum(w),0)} t${T<total?` (capacité limitée à ${F(tc,0)} t)`:''}, assiette ${F(c.trim,2)} m.`}
+function outStow(){const v=cur(),c=condition(v),isC=v.type==='container'&&v.ct,k=v.keel||0,W=stowChecks(v,c);let chk=null;
+  if(isC){chk=ctChecks(v);if(chk.over.size)W.push({l:'warn',t:`${chk.over.size} conteneur(s) en overstow (POD postérieur au-dessus d'un POD antérieur).`});if(chk.hatch.size)W.push({l:'warn',t:`${chk.hatch.size} conteneur(s) en pontée bloquant un panneau à ouvrir plus tôt (hatch overstow).`});
+    if(chk.stack.length)W.push({l:'bad',t:`${chk.stack.length} pile(s) au-delà de la charge admissible.`});if(chk.heavy.size)W.push({l:'info',t:`${chk.heavy.size} conteneur(s) lourd sur léger (> 5 t d'écart).`});if(chk.rf.size)W.push({l:'warn',t:`${chk.rf.size} reefer(s) hors des emplacements équipés de prises (pontée, plis ${v.ct.rfDeck.join(', ')}).`});if(chk.dg.bad.length)W.push({l:'bad',t:`${chk.dg.bad.length} infraction(s) de ségrégation IMDG (tableau 7.2.4, règles porte-conteneurs 7.4.3) : voir la liste sous le bay plan.`});else if(chk.dg.list.length)W.push({l:'ok',t:`${chk.dg.list.length} conteneur(s) IMDG : ségrégation conforme au tableau 7.2.4 / 7.4.3.`});chk.dg.notes.forEach(t=>W.push({l:'warn',t}))}
+  const ex=hull($('#st-svg'),v,{dr:{Fd:c.Tf+k,Ad:c.Ta+k,Md:c.Tm+k},cond:c,sel:isC?v.ct.bays[S.ui.bay]?.g:null});
+  $('#st-cap').innerHTML=`<span>${isC?`${v.st.boxes.length} unités · ${sum(v.st.boxes.map(x=>x.b%2?1:2))} EVP`:`${F(c.cargo,0)} t de cargaison`} · Δ ${F(c.D,0)} t</span><span>Échelle verticale ×${ex||1}</span>`;
+  const gmCls=c.gm<(N(v.st.gmReq)||0.15)?'bad':'ok';
+  $('#st-res').innerHTML=`<div class="lab">Tirants d'eau (quille) · AV / MI / AR</div><div class="big" style="font-size:clamp(30px,4vw,42px)">${F(c.Tf+k,2)} · ${F(c.Tm+k,2)} · ${F(c.Ta+k,2)}<small>m</small></div>
+    <div class="rows"><span>Assiette</span><span>${F(c.trim,2)} m ${c.trim>0.005?'arrière':c.trim<-0.005?'avant':''}</span><span>Déplacement</span><span>${F(c.D,0)} t</span><span>Port en lourd</span><span>${F(c.dwt,0)} t</span><span>Marge à la marque d'été</span><span style="color:${c.rem<0?'var(--bad)':'inherit'}">${F(c.rem,0)} t</span>
+    <span>KM · KG</span><span>${F(c.h.km,2)} · ${F(c.Z,2)} m</span><span>Correction carènes liquides</span><span>${F(c.fsc,3)} m</span><span><b>GM corrigé</b></span><span><span class="pill ${gmCls}">${F(c.gm,2)} m</span></span><span>Gîte statique</span><span>${F(Math.abs(c.list||0),2)}° ${(c.list||0)>0.05?'Td':(c.list||0)<-0.05?'Bd':''}</span><span>TPC · MTC</span><span>${F(c.h.tpc,1)} · ${F(c.h.mtc,0)}</span></div>
+    <ul class="alerts">${W.map(x=>`<li class="${x.l}">${esc(x.t)}</li>`).join('')}</ul>`;
+  if(!isC){for(const x of c.holds){const id=x.h.id;if(!$('#hv-'+id))continue;$('#hv-'+id).textContent=F(x.vol,0);const p=x.fill*100,cl=p>(v.type==='tanker'?98:100)||(x.h.maxT&&x.w>x.h.maxT)?'bad':p>95?'warn':'';$('#hm-'+id).style.width=Math.min(100,p)+'%';$('#hm-'+id).className=cl;$('#hp-'+id).textContent=F(p,1)+' %'}
+    if($('#hs-t')){$('#hs-t').textContent=F(c.cargo,0);$('#hs-v').textContent=F(sum(c.holds.map(x=>x.vol)),0)}if(v.st.apMsg&&$('#ap-msg'))$('#ap-msg').textContent=v.st.apMsg}
+  for(const x of c.tks){const id=x.t.id;if(!$('#tm-'+id))continue;$('#tm-'+id).style.width=Math.min(100,x.fill*100)+'%';$('#tm-'+id).className=x.fill>1?'bad':'';$('#tp-'+id).textContent=F(x.fill*100,0)+' %';$('#tf-'+id).textContent=x.f?F(x.f,0):'—'}
+  const sg=strength(v,c);S._sg=sg;outStr(v,sg,W);$('#st-res .alerts').innerHTML=W.map(x=>`<li class="${x.l}">${esc(x.t)}</li>`).join('');
+  if(isC)outBay(chk);return c}
+function outStr(v,s,W){document.querySelectorAll('#sf-mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===(v.str.mode||'sea')));
+  const pill=(ok_,t)=>`<span class="pill ${ok_?'ok':'warn'}">${t}</span>`;
+  $('#sf-src').innerHTML=pill(s.limsrc==='manuel','Limites : '+(s.limsrc==='manuel'?'manuel de chargement':'estimées IACS UR S11'))+pill(s.lsrc==='manuel','Lège : '+(s.lsrc==='manuel'?'répartition du livret':'répartition estimée'))+pill(s.lsrcB==='Bonjean','Poussée : '+s.lsrcB)+`<span class="muted" style="font-size:13px">Condition ${s.port?'au port':'en mer'}</span>`;
+  const sv=$('#sf-svg');drawStr(sv,s);if(!sv._ro){roStr.observe(sv);sv._ro=1}
+  const st=[0,1,2,3,4,5,6,7,8,9,10].map(k=>Math.round(k/10*s.n));
+  $('#sf-tab').innerHTML=`<table><thead><tr><th>Position</th><th>x milieu m</th><th>SF t</th><th>SF adm. t</th><th>% SF</th><th>BM t·m</th><th>BM adm. t·m</th><th>% BM</th></tr></thead><tbody>${st.map((i,k)=>{const ps=s.pS(i),pb=s.pB(i),cl=q=>q>1?'bad':q>0.9?'warn':'ok',lb=s.BM[i]>=0?s.LM[i].hog:s.LM[i].sag;
+    return`<tr><td>${k===0?'PPAR':k===10?'PPAV':k===5?'Milieu':`${k/10} L`}</td><td>${F(s.X[i],1)}</td><td>${F(s.SF[i],0)}</td><td>${F(s.LM[i].sf,0)}</td><td>${k%10?`<span class="pill ${cl(ps)}">${F(ps*100,0)} %</span>`:'—'}</td><td>${F(s.BM[i],0)}</td><td>${F(lb,0)}</td><td>${k%10&&lb>0.2*s.LM[Math.round(s.n/2)].hog?`<span class="pill ${cl(pb)}">${F(pb*100,0)} %</span>`:'—'}</td></tr>`}).join('')}</tbody></table>`;
+  const m=Math.max(s.mx.sf,s.mx.bm);W.push({l:m>1?'bad':m>0.9?'warn':'ok',t:`Résistance longitudinale (${s.port?'port':'mer'}) : SF max ${F(s.mx.sf*100,0)} %, BM max ${F(s.mx.bm*100,0)} % (${s.BM[s.mx.ibm]>=0?'arc':'contre-arc'}) des valeurs admissibles${s.limsrc==='manuel'?'':' estimées'}.${m>1?' Redistribuer la cargaison ou le ballast.':''}`});
+  W.push(...s.W)}
+document.addEventListener('click',e=>{const b=e.target.closest('#sf-mode button');if(!b)return;const v=cur();v.str.mode=b.dataset.m;save();outStow()});
+
+/* ---------- bay plan ---------- */
+let undo=[],SEL=null;
+function renderBay(){const v=cur(),ct=v.ct,b=S.ui.brush,pods=v.st.pods;S.ui.bay=Math.min(S.ui.bay||0,ct.bays.length-1);
+  $('#st-cargo').innerHTML=`<div class="bar" style="justify-content:space-between"><h2 style="margin:0">Bay plan</h2><div class="bar"><button class="btn" id="bp-undo">Annuler</button><button class="btn" id="bp-clear">Vider la baie</button></div></div>
+    <div class="bays" id="bp-bays" style="margin-top:10px"></div>
+    <div class="fgrid" style="margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
+      <label class="f">Action<select id="br-mode">${[['put','Placer'],['del','Effacer'],['info','Inspecter']].map(([k,l])=>`<option value="${k}" ${b.mode===k?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label class="f">Taille<select id="br-size">${[[40,"40' (2 EVP)"],[20,"20' (1 EVP)"]].map(([k,l])=>`<option value="${k}" ${b.size==k?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label class="f">Port de déchargement<select id="br-pod">${pods.map((p,i)=>`<option value="${i}" ${b.pod==i?'selected':''}>${i+1}. ${esc(p.c)}</option>`).join('')}</select></label>
+      <label class="f">Masse brute t<input class="n" id="br-w" inputmode="decimal" value="${esc(b.w)}"></label>
+      <label class="f">Type<select id="br-ty">${['GP','HC','RF','OT','FR','TK'].map(t=>`<option ${b.ty===t?'selected':''}>${t}</option>`).join('')}</select></label>
+      <label class="f">Classe IMDG (ex. 3/8)<input id="br-imo" value="${esc(b.imo)}" placeholder="aucune"></label><label class="f">N° ONU<input id="br-un" value="${esc(b.un||'')}" placeholder="UN"></label></div>
+    <div id="bp-grid"></div><div class="legend" id="bp-leg"></div>
+    <div class="g2b" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><div><h3>Rotation (ordre d'escale)</h3><input id="bp-rot" value="${esc(pods.map(p=>p.c).join(', '))}" aria-label="Rotation"><p class="note">Codes UN/LOCODE séparés par des virgules, dans l'ordre des escales. Les PODs suivants doivent être arrimés sous les précédents.</p></div><div><h3>Inspection</h3><div id="bp-info" class="muted">Choisissez « Inspecter » puis touchez un conteneur.</div></div></div><h3>Marchandises dangereuses</h3><div class="scroll" id="bp-dg"></div>`;
+  const bind=(id,k,f=x=>x)=>$(id).onchange=e=>{b[k]=f(e.target.value);save()};
+  bind('#br-mode','mode');bind('#br-size','size',Number);bind('#br-pod','pod',Number);bind('#br-w','w');bind('#br-ty','ty');bind('#br-imo','imo');bind('#br-un','un');
+  $('#bp-rot').onchange=e=>{const cs=e.target.value.split(',').map(s=>s.trim().toUpperCase()).filter(Boolean).slice(0,7);if(!cs.length)return;v.st.pods=cs.map(c=>({c}));v.st.boxes.forEach(x=>x.p=Math.min(x.p,cs.length-1));save();renderStow()};
+  $('#bp-undo').onclick=()=>{if(undo.length){v.st.boxes=undo.pop();save();outStow()}};
+  $('#bp-clear').onclick=()=>{const g=ct.bays[S.ui.bay].g;undo.push(JSON.parse(JSON.stringify(v.st.boxes)));v.st.boxes=v.st.boxes.filter(x=>!inGroup(x,g));save();outStow()}}
+function outBay(chk){const v=cur(),ct=v.ct,bay=ct.bays[S.ui.bay],g=bay.g,rows=rowList(ct.rows),pods=v.st.pods;
+  $('#bp-bays').innerHTML=ct.bays.map((b,i)=>{const n=v.st.boxes.filter(x=>inGroup(x,b.g)).reduce((s,x)=>s+(x.b%2?1:2),0),capT=(b.hr*ct.tH+ct.rows*ct.tD)*2;return`<button data-bay="${i}" aria-pressed="${i===S.ui.bay}">${String(b.g).padStart(2,'0')}<span class="meter"><i style="width:${Math.min(100,n/capT*100)}%"></i></span></button>`}).join('');
+  const flag=x=>chk.over.has(x)||chk.hatch.has(x)||chk.rf.has(x)||chk.imo.has(x)||chk.stack.some(s=>s.g===g&&s.r===x.r&&s.deck===(x.t>=80));
+  const cell=(r,t,side)=>{if(!rowOk(v,bay,r,side))return`<div class="cell na"></div>`;const bx=boxesAt(v,g,r,t),f40=bx.find(x=>x.b===g),fw=bx.find(x=>x.b===g-1),af=bx.find(x=>x.b===g+1);
+    const sp=x=>x?`<span style="background:${PODC[x.p%PODC.length]}">${F(x.w,0)}</span>`:'<span></span>';const any=f40||fw||af,fl=bx.some(flag),rf=bx.some(x=>x.ty==='RF'),sel=bx.some(x=>x===SEL);
+    return`<button class="cell${fl?' flag':''}${rf?' rf':''}${sel?' sel':''}" data-r="${r}" data-t="${t}" aria-label="Baie ${g} rangée ${r} plis ${t}${any?' occupé':' libre'}">${f40?`<span style="background:${PODC[f40.p%PODC.length]}">${F(f40.w,0)}${f40.imo?' ◆':''}</span>`:any?sp(fw)+sp(af):''}</button>`};
+  const lab=x=>`<span class="lbl">${String(x).padStart(2,'0')}</span>`;
+  let h=`<div class="bay" style="grid-template-columns:2.4em repeat(${rows.length},minmax(0,1fr))"><span></span>${rows.map(lab).join('')}`;
+  for(let j=ct.tD-1;j>=0;j--){const t=82+2*j;h+=lab(t)+rows.map(r=>cell(r,t,'d')).join('')}
+  h+=`<div class="hatch" title="Panneau de cale"></div>`;
+  for(let i=ct.tH-1;i>=0;i--){const t=2+2*i;h+=lab(t)+rows.map(r=>cell(r,t,'h')).join('')}
+  $('#bp-grid').innerHTML=h+'</div>';
+  const bx=v.st.boxes.filter(x=>inGroup(x,g));
+  const dg=chk.dg;$('#bp-dg').innerHTML=dg.list.length?`<table><thead><tr><th>Position</th><th>Classe(s)</th><th>N° ONU</th><th>POD</th><th class="l">Statut</th></tr></thead><tbody>${dg.list.map(x=>{const bd=dg.bad.filter(d=>d.a===x||d.b===x);return`<tr><td>${posCode(x)}</td><td>${esc(x.imo)}</td><td>${esc(x.un||'—')}</td><td>${esc(pods[x.p]?.c||'')}</td><td class="l" style="white-space:normal">${bd.length?bd.map(d=>`<span class="pill bad">${REQ[d.r]}</span> avec ${posCode(d.a===x?d.b:d.a)} : ${esc(d.why)}`).join('<br>'):'<span class="pill ok">Conforme</span>'}</td></tr>`}).join('')}</tbody></table>`:'<p class="muted">Aucun conteneur IMDG à bord.</p>';
+  $('#bp-leg').innerHTML=pods.map((p,i)=>{const n=v.st.boxes.filter(x=>x.p===i);return`<span><i style="background:${PODC[i%PODC.length]}"></i>${esc(p.c)} · ${n.length} u · ${F(sum(n.map(x=>x.w)),0)} t</span>`}).join('')+`<span class="muted">Baie ${String(g).padStart(2,'0')} : ${bx.length} u, ${F(sum(bx.map(x=>x.w)),0)} t · cadre rouge = contrôle en défaut · point bleu = reefer · ◆ = IMDG</span>`}
+document.addEventListener('click',e=>{const bb=e.target.closest('#bp-bays button');if(bb){S.ui.bay=+bb.dataset.bay;save();outStow();return}
+  const c=e.target.closest('#bp-grid .cell');if(!c||c.classList.contains('na'))return;const v=cur(),g=v.ct.bays[S.ui.bay].g,r=+c.dataset.r,t=+c.dataset.t,b=S.ui.brush,rc=c.getBoundingClientRect(),fwd=(e.clientX||rc.left)-rc.left<rc.width/2;
+  const here=boxesAt(v,g,r,t),hit=here.find(x=>x.b===g)||here.find(x=>x.b===(fwd?g-1:g+1));
+  if(b.mode==='info'){SEL=hit||null;$('#bp-info').innerHTML=hit?`<b>${String(hit.b).padStart(2,'0')}${String(r).padStart(2,'0')}${String(t).padStart(2,'0')}</b> · ${hit.b%2?"20'":"40'"} ${esc(hit.ty)} · ${F(hit.w,1)} t · POD ${esc(v.st.pods[hit.p]?.c)}${hit.imo?' · IMDG '+esc(hit.imo):''}${hit.un?' · UN '+esc(hit.un):''}`:'Emplacement libre.';outStow();return}
+  undo.push(JSON.parse(JSON.stringify(v.st.boxes)));if(undo.length>40)undo.shift();
+  if(b.mode==='del'){if(hit)v.st.boxes.splice(v.st.boxes.indexOf(hit),1)}
+  else{const nb=b.size==40?g:(fwd?g-1:g+1),kill=here.filter(x=>b.size==40||x.b===g||x.b===nb);v.st.boxes=v.st.boxes.filter(x=>!kill.includes(x));v.st.boxes.push({b:nb,r,t,w:N(b.w)||(b.size==40?22:18),p:b.pod,ty:b.ty,imo:String(b.imo||'').trim(),un:String(b.un||'').trim()})}
+  save();outStow()});
+
+/* ---------- views: ship ---------- */
+function renderShip(){const v=cur();const hy=v.hydro.map(h=>[h.t,h.disp,h.tpc,h.lcf,h.mtc,h.lcb,h.km].join(';')).join('\n');
+  $('#sh-body').innerHTML=`
+  <div class="g2b" style="margin-top:0"><div class="panel"><h2>Caractéristiques</h2><div class="fgrid">
+    <label class="f">Nom${fld('name','','',`inputmode="text"`)}</label><label class="f">IMO${fld('imo','','',`inputmode="numeric"`)}</label><label class="f">Pavillon${fld('flag','','',`inputmode="text"`)}</label>
+    <label class="f">Type<select data-k="type">${Object.entries(TYPES).map(([k,l])=>`<option value="${k}" ${v.type===k?'selected':''}>${l}</option>`).join('')}</select></label>
+    ${[['lbp','LBP (m)'],['breadth','Largeur (m)'],['depth','Creux (m)'],['tmax','Tirant été (m)'],['keel','Épaisseur quille (m)'],['rhoTable','Densité des tables'],['light.w','Lège (t)'],['light.lcg','LCG lège (m, + AV)'],['light.vcg','VCG lège (m)'],['marks.f','Marques AV : arrière de PPAV (m)'],['marks.a','Marques AR : avant de PPAR (m)'],['marks.m','Marques MI : arrière du milieu (m)']].map(([k,l])=>`<label class="f">${l}${fld(k,'','n','data-num="1"')}</label>`).join('')}</div>
+    <p class="note">Conventions internes : LCF, LCB et LCG mesurés depuis le milieu, positifs vers l'avant. Assiette positive sur l'arrière.</p></div>
+  <div class="panel"><h2>Carènes droites</h2><p class="muted">${v.hydro.length} lignes · tirant ${F(v.hydro[0]?.t,2)} à ${F(v.hydro.at(-1)?.t,2)} m. Colonnes : T ; Δ ; TPC ; LCF ; MTC ; LCB ; KM (séparateur ; ou tabulation).</p>
+    <textarea id="hy-txt" rows="9" spellcheck="false">${esc(hy)}</textarea>
+    <div class="bar" style="margin-top:10px"><label class="f" style="flex:1;min-width:200px">Convention LCF/LCB de la table collée<select id="hy-conv"><option value="mf">Depuis le milieu, + vers l'avant</option><option value="ma">Depuis le milieu, + vers l'arrière</option><option value="ap">Depuis la PPAR</option></select></label><button class="btn pri" id="hy-ok" style="align-self:end">Appliquer la table</button></div><p class="note" id="hy-msg"></p></div></div>
+  ${v.type==='container'&&v.ct?`<div class="panel" style="margin-top:16px"><h2>Géométrie conteneurs</h2><div class="fgrid">${[['ct.rows','Rangées'],['ct.tH','Plis en cale'],['ct.tD','Plis en pontée'],['ct.zh','Base cale (m)'],['ct.zd','Base pontée (m)'],['ct.lim.h20',"Pile cale 20' (t)"],['ct.lim.d20',"Pile pontée 20' (t)"]].map(([k,l])=>`<label class="f">${l}${fld(k,'','n','data-num="1"')}</label>`).join('')}</div>
+    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Baie 40'</th><th>LCG m</th><th>Rangées en cale</th><th>Cale n°</th></tr></thead><tbody>${v.ct.bays.map((b,i)=>{b.hold??=Math.floor(i/2)+1;return`<tr><td>${String(b.g).padStart(2,'0')}</td><td>${fld(`ct.bays.${i}.lcg`,'','n','data-num="1"')}</td><td>${fld(`ct.bays.${i}.hr`,'','n','data-num="1"')}</td><td>${fld(`ct.bays.${i}.hold`,'','n','data-num="1"')}</td></tr>`}).join('')}</tbody></table></div></div>`:
+  `<div class="panel" style="margin-top:16px"><div class="bar" style="justify-content:space-between"><h2 style="margin:0">Cales / citernes</h2><button class="btn" id="ho-add">Ajouter</button></div><div class="scroll"><table><thead><tr><th>Nom</th><th>Capacité m³</th><th>LCG m</th><th>Longueur m</th><th>Fond m</th><th>Haut m</th><th>Max t</th><th></th></tr></thead><tbody>
+    ${v.holds.map((h,i)=>`<tr><td>${fld(`holds.${i}.name`,'','',`inputmode="text" style="min-width:8em"`)}</td>${['cap','lcg','len','zb','zt','maxT'].map(k=>`<td>${fld(`holds.${i}.${k}`,'','n','data-num="1"')}</td>`).join('')}<td><button class="btn" data-delh="${i}" aria-label="Supprimer">✕</button></td></tr>`).join('')}</tbody></table></div></div>`}
+  <div class="panel" style="margin-top:16px"><div class="bar" style="justify-content:space-between"><h2 style="margin:0">Soutes et tables de jauge</h2><button class="btn" id="tk-add">Ajouter une soute</button></div><div class="scroll"><table><thead><tr><th>Nom</th><th>Type</th><th>Produit</th><th>Capacité m³</th><th>LCG</th><th>Fond</th><th>Hauteur</th><th>Réf. creux</th><th>Tuyau / centre (m, + AR)</th><th>i t (m⁴)</th><th>Longueur m</th><th class="l">Tables</th><th></th></tr></thead><tbody>
+    ${v.tanks.map((t,i)=>`<tr><td>${fld(`tanks.${i}.name`,'','',`inputmode="text" style="min-width:9em"`)}</td><td><select data-k="tanks.${i}.kind">${Object.entries(KIND).map(([k,l])=>`<option value="${k}" ${t.kind===k?'selected':''}>${l}</option>`).join('')}</select></td><td><select data-k="tanks.${i}.prod"><option value=""></option>${Object.keys(PRODC).map(p=>`<option ${t.prod===p?'selected':''}>${p}</option>`).join('')}</select></td>${['cap','lcg','zb','h','ref','xo','fi','len'].map(k=>`<td>${fld(`tanks.${i}.${k}`,'','n','data-num="1"')}</td>`).join('')}<td class="l"><button class="btn" data-tt="${i}" style="white-space:nowrap">${t.est?'<span class="pill warn">estimée</span>':'<span class="pill ok">chantier</span>'} ${t.table.length} pts${pm(t.trimTab)?' · assiette':''}${pm(t.listTab)?' · gîte':''}</button></td><td><button class="btn" data-delt="${i}" aria-label="Supprimer">✕</button></td></tr>`).join('')}</tbody></table></div>
+    <p class="note">Touchez « Tables » pour coller la table de jauge du chantier, la table de correction d'assiette et celle de gîte. i t = inertie transversale de la surface libre (carènes liquides). Longueur = étendue longitudinale, pour la répartition des poids.</p></div>
+  <div class="panel" style="margin-top:16px"><h2>Données de résistance longitudinale</h2><div class="fgrid" style="max-width:520px"><label class="f">Abscisses des tables ci-dessous<select data-k="str.ref"><option value="mid" ${v.str.ref!=='ap'?'selected':''}>Depuis le milieu (+ AV)</option><option value="ap" ${v.str.ref==='ap'?'selected':''}>Depuis la PPAR</option></select></label></div>
+    <div class="g2b" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
+    <label class="f">Valeurs admissibles (manuel de chargement) : x ; SF mer t ; BM arc mer t·m ; BM contre-arc mer t·m ; [SF port ; BM arc port ; BM contre-arc port]<textarea data-k="str.lim" rows="7" spellcheck="false" placeholder="-80;6500;95000;90000;8100;150000;140000">${esc(v.str.lim||'')}</textarea></label>
+    <label class="f">Répartition du lège (livret) : x arrière ; x avant ; poids t, un bloc par ligne<textarea data-k="str.ls" rows="7" spellcheck="false" placeholder="-96;-80;850">${esc(v.str.ls||'')}</textarea></label>
+    <label class="f">Courbes de Bonjean (aires sectionnelles m²) : 1re ligne = abscisses des couples, puis une ligne par tirant : T ; aires…<textarea data-k="str.bj" rows="7" spellcheck="false" placeholder="T;-96;-86.4;…;96&#10;2;12.1;35.4;…;8.2">${esc(v.str.bj||'')}</textarea></label></div>
+    <p class="note">Sans ces données, le calcul utilise : lège réparti par la méthode parabolique corrigée du LCG, poussée par une forme ajustée au Cb avec équilibre imposé, limites estimées d'après IACS UR S7/S11. Les tableaux du manuel les remplacent dès qu'ils sont saisis.</p></div>`;
+  $('#sh-body').insertAdjacentHTML('afterbegin',readyList(v));
+  $('#hy-ok').onclick=()=>{const conv=$('#hy-conv').value,L=v.lbp,o=[];for(const ln of $('#hy-txt').value.split(/\n/)){const c=ln.trim().split(/[;\t]+|\s{2,}/).map(N);if(c.length<5||!c.slice(0,5).every(ok))continue;let[t,d,tp,lf,mt,lb,km]=c;const cv=x=>!ok(x)?NaN:conv==='ma'?-x:conv==='ap'?x-L/2:x;o.push({t,disp:d,tpc:tp,lcf:cv(lf),mtc:mt,lcb:ok(lb)?cv(lb):cv(lf),km:ok(km)?km:NaN})}
+    o.sort((a,b)=>a.t-b.t);if(o.length<3){$('#hy-msg').textContent='Moins de 3 lignes valides : table non appliquée.';return}v.hydro=o;v.estimated=false;save();renderShip();$('#hy-msg').textContent=`${o.length} lignes appliquées.`};
+  $('#ho-add')&&($('#ho-add').onclick=()=>{v.holds.push({id:uid(),name:'Nouvelle cale',cap:5000,lcg:0,len:20,zb:1.6,zt:v.depth,maxT:0});save();renderShip()});
+  $('#tk-add').onclick=()=>{v.tanks.push({id:uid(),name:'Nouvelle soute',kind:'fuel',prod:'HFO',cap:200,lcg:0,zb:1.6,h:5,ref:5.4,tcg:0,xo:0,yo:0,fi:100,len:6,est:true,table:ttab(200,5,1)});save();renderShip()};
+  document.querySelectorAll('[data-delh]').forEach(b=>b.onclick=()=>{v.holds.splice(+b.dataset.delh,1);save();renderShip()});
+  document.querySelectorAll('[data-delt]').forEach(b=>b.onclick=()=>{v.tanks.splice(+b.dataset.delt,1);save();renderShip()});
+  document.querySelectorAll('[data-tt]').forEach(b=>b.onclick=()=>tankDlg(v,v.tanks[+b.dataset.tt]))}
+function readyList(v){v.str??={mode:'sea',ref:'mid',ls:'',bj:'',lim:''};const tE=v.tanks.filter(t=>t.est).length,tT=v.tanks.filter(t=>pm(t.trimTab)).length,
+  it=[[!v.estimated,'Carènes droites',v.estimated?'Estimées : coller la table du livret de stabilité.':'Table du livret saisie.'],[tE===0,'Tables de jauge',tE?`${tE} soute(s) sur ${v.tanks.length} encore estimée(s).`:'Toutes les soutes ont leur table chantier.'],
+  [tT===v.tanks.length,'Corrections d’assiette',tT?`${tT} soute(s) avec table d'assiette, les autres en correction géométrique.`:'Correction géométrique (tuyau de sonde / centre).'],
+  [!!parseRows(v.str.lim,4).length,'Limites SF / BM',parseRows(v.str.lim,4).length?'Valeurs du manuel de chargement.':'Estimées IACS UR S11 : saisir celles du manuel.'],
+  [!!parseRows(v.str.ls,3).length,'Répartition du lège',parseRows(v.str.ls,3).length?'Blocs du livret saisis.':'Méthode parabolique estimée.'],[!!pm(v.str.bj),'Bonjean (facultatif)',pm(v.str.bj)?'Aires sectionnelles saisies.':'Forme de carène ajustée au Cb.',1]];
+  const n=it.filter(x=>x[0]).length;return`<h2>Préparation terrain · ${n}/${it.length}</h2><ul class="ready">${it.map(([y,t,d,o])=>`<li class="${y?'y':o?'o':'n'}"><i>${y?'✓':'!'}</i><span><b>${t}</b>${d}</span></li>`).join('')}</ul>`}
+function tankDlg(v,t){const mt=x=>esc(x||'');$('#tkd-h').textContent='Tables · '+t.name;$('#tkd-m').textContent='';
+  $('#tkd-b').innerHTML=`<div class="fgrid"><label class="f">Clé des tables<select id="tk-u"><option value="0" ${t.tabU?'':'selected'}>Sondage (m)</option><option value="1" ${t.tabU?'selected':''}>Creux / ullage (m)</option></select></label><label class="f">Hauteur de référence (creux) m<input class="n" id="tk-ref" inputmode="decimal" value="${mt(t.ref)}"></label></div>
+  <label class="f" style="margin-top:10px">Table de jauge à assiette nulle : une ligne « clé ; volume m³ »<textarea id="tk-t" rows="6" spellcheck="false">${mt(t.table.map(p=>p.join(';')).join('\n'))}</textarea></label>
+  <label class="f" style="margin-top:10px">Table avec assiette (facultatif) : 1re ligne « clé ; assiettes m » (+ arrière), puis « clé ; volumes »<textarea id="tk-tr" rows="5" spellcheck="false" placeholder="s;-1;0;1;2;3&#10;0.50;40.2;42.0;44.1;46.0;48.3">${mt(t.trimTab)}</textarea></label>
+  <label class="f" style="margin-top:10px">Correction de gîte (facultatif) : 1re ligne « clé ; gîtes ° » (+ tribord), puis « clé ; corrections m³ »<textarea id="tk-li" rows="4" spellcheck="false" placeholder="s;-2;-1;1;2&#10;0.50;-1.2;-0.6;0.6;1.2">${mt(t.listTab)}</textarea></label>
+  <p class="note">Séparateurs acceptés : point-virgule, tabulation ou espace (copier-coller depuis Excel ou un PDF). Avec une table d'assiette, la correction géométrique n'est plus appliquée.</p>`;
+  const d=$('#tkd');d.showModal();d.onclose=()=>{if(d.returnValue!=='ok')return;const rows=parseRows($('#tk-t').value,2).map(r=>[r[0],r[1]]).sort((a,b)=>a[0]-b[0]);
+    if(rows.length<2){$('#tkd-m').textContent='Table de jauge invalide : au moins 2 lignes.';d.showModal();return}
+    const tr=$('#tk-tr').value.trim(),li=$('#tk-li').value.trim();if(tr&&!parseMatrix(tr)){$('#tkd-m').textContent='Table d’assiette illisible : vérifier la 1re ligne et le nombre de colonnes.';d.showModal();return}
+    if(li&&!parseMatrix(li)){$('#tkd-m').textContent='Table de gîte illisible.';d.showModal();return}
+    t.table=rows;t.trimTab=tr;t.listTab=li;t.tabU=$('#tk-u').value==='1';const rf=N($('#tk-ref').value);if(ok(rf))t.ref=rf;if(!t.tabU)t.h=rows.at(-1)[0];t.cap=Math.round(Math.max(...rows.map(r=>r[1])));t.est=false;save();renderShip()}}
+$('#sh-new').onclick=()=>{$('#dlg-h').textContent='Nouveau navire';$('#dlg-b').innerHTML=`<p class="muted">Les carènes, cales et soutes sont estimées à partir des dimensions, puis remplaçables par les tables officielles.</p><div class="fgrid">
+  <label class="f">Nom<input id="n-name" value="MV " required></label><label class="f">Type<select id="n-type">${Object.entries(TYPES).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></label>
+  ${[['L','LBP (m)','180'],['B','Largeur (m)','30'],['D','Creux (m)','16.5'],['T','Tirant été (m)','11.5'],['Cb','Cb','0.80'],['light','Lège (t)','9000']].map(([k,l,d])=>`<label class="f">${l}<input class="n" id="n-${k}" inputmode="decimal" value="${d}"></label>`).join('')}</div>`;$('#dlg-ok').textContent='Créer';$('#dlg').showModal()};
+$('#dlg').addEventListener('close',()=>{if($('#dlg').returnValue!=='ok')return;const g=k=>N($('#n-'+k).value),ty=$('#n-type').value;if(![g('L'),g('B'),g('D'),g('T'),g('Cb'),g('light')].every(x=>ok(x)&&x>0))return;
+  const v=makeVessel({name:$('#n-name').value.trim()||'Nouveau navire',type:ty,L:g('L'),B:g('B'),D:g('D'),T:g('T'),Cb:g('Cb'),Cw:Math.min(0.95,0.25+0.75*g('Cb')+0.05),light:g('light')});S.vessels.push(v);S.vid=v.id;save();renderAll()});
+$('#sh-dup').onclick=()=>{const c=JSON.parse(JSON.stringify(cur()));c.id=uid();c.name+=' (copie)';S.vessels.push(c);S.vid=c.id;save();renderAll()};
+$('#sh-del').onclick=()=>{if(S.vessels.length<2)return;$('#dlg-h').textContent='Supprimer ce navire ?';$('#dlg-b').innerHTML=`<p>${esc(cur().name)} et toutes ses pesées, soutes et plans seront supprimés de cet appareil.</p>`;$('#dlg-ok').textContent='Supprimer';$('#dlg').showModal();
+  $('#dlg').addEventListener('close',function h(){$('#dlg').removeEventListener('close',h);if($('#dlg').returnValue==='ok'&&$('#dlg-ok').textContent==='Supprimer'){S.vessels=S.vessels.filter(x=>x.id!==S.vid);S.vid=S.vessels[0].id;save();renderAll()}})};
+
+/* ---------- reports ---------- */
+function rpDraft(v){const ri=dsCalc(v,v.ds.initial),rf=dsCalc(v,v.ds.final),m=v.meta||{},c=(x,k,d)=>x.ok?F(k(x),d):'—';
+  const rows=[['Fwd draft P/S mean · Avant observé',x=>x.Fo,3],['Mid draft P/S mean · Milieu observé',x=>x.Mo,3],['Aft draft P/S mean · Arrière observé',x=>x.Ao,3],['Fwd corrected · Avant corrigé',x=>x.Fc,3],['Mid corrected · Milieu corrigé',x=>x.Mc,3],['Aft corrected · Arrière corrigé',x=>x.Ac,3],['Trim · Assiette',x=>x.trim,3],['Deflection · Flèche',x=>x.defl,3],['Mean of means · MMM',x=>x.MMM,3],['Displacement · Déplacement table',x=>x.h.disp,1],['TPC',x=>x.h.tpc,2],['LCF (m, +fwd)',x=>x.h.lcf,2],['1st trim corr. · 1re corr.',x=>x.FTC,1],['2nd trim corr. · 2e corr.',x=>x.STC,1],['Dock water density · Densité',x=>x.rho,4],['Corrected displacement · Déplacement corrigé',x=>x.D2,1],['Ballast',x=>sum(x.tk.filter(t=>t.t.kind==='ballast').map(t=>t.m)),1],['Fresh water · Eau douce',x=>sum(x.tk.filter(t=>t.t.kind==='fw').map(t=>t.m)),1],['Fuel / Gasoil / LO',x=>(x.fuel.hfo||0)+(x.fuel.mgo||0)+(x.fuel.lo||0),1],['Others · Autres',x=>x.fuel.oth||0,1],['Total deductibles',x=>x.ded,1],['Net displacement · Déplacement net',x=>x.net,1]];
+  const cg=ri.ok&&rf.ok?(v.ds.op==='load'?rf.net-ri.net:ri.net-rf.net):NaN,light=v.ds.op==='load'?ri:rf;
+  return`<h1 style="font:700 26px Barlow Condensed,sans-serif;margin:0">DRAFT SURVEY REPORT · RAPPORT DE PESÉE</h1><p style="margin:4px 0 16px;color:#555">${esc(m.company||'')} ${m.surveyor?'· '+esc(m.surveyor):''}</p>
+  <table><tbody>${[['Vessel · Navire',v.name],['IMO',v.imo],['Flag · Pavillon',v.flag],['Port',m.port],['Place · Lieu',m.place],['Date',m.date],['Client',m.client],['Cargo · Marchandise',m.cargo],['Operation',v.ds.op==='load'?'Loading · Chargement':'Discharging · Déchargement'],['LBP',F(v.lbp,2)+' m'],['Light ship · Lège',F(v.light.w,0)+' t']].map(([a,b])=>`<tr><td>${a}</td><td style="text-align:left">${esc(b||'—')}</td></tr>`).join('')}</tbody></table>
+  <h3>Calculation · Calcul</h3><table><thead><tr><th></th><th>Initial (${esc(v.ds.initial.time||'')})</th><th>Final (${esc(v.ds.final.time||'')})</th></tr></thead><tbody>${rows.map(([l,k,d])=>`<tr><td>${l}</td><td>${c(ri,k,d)}</td><td>${c(rf,k,d)}</td></tr>`).join('')}</tbody></table>
+  <h3>Result · Résultat</h3><table><tbody><tr><td>Constant · Constante</td><td>${light.ok?F(light.cst,1)+' t':'—'}</td></tr><tr><td><b>Cargo by draft survey · Cargaison par pesée</b></td><td><b>${F(cg,1)} t</b></td></tr><tr><td>Uncertainty (1σ) · Incertitude</td><td>± ${ri.ok&&rf.ok?F(Math.hypot(ri.sig,rf.sig),1):'—'} t</td></tr><tr><td>Bill of lading · Connaissement</td><td>${ok(N(v.ds.bl))?F(N(v.ds.bl),1)+' t':'—'}</td></tr><tr><td>Difference · Écart</td><td>${ok(N(v.ds.bl))&&ok(cg)?F(cg-N(v.ds.bl),1)+' t ('+F((cg-N(v.ds.bl))/N(v.ds.bl)*100,2)+' %)':'—'}</td></tr></tbody></table>
+  <p style="font-size:12px;color:#555">${srcLine(v)}</p><h3>Remarks · Observations</h3><p>${esc(m.remarks||'Survey carried out in accordance with the UN/ECE Code of Uniform Standards and Procedures for the Performance of Draught Surveys. Sea state: '+(v.ds.final.sea||'—')+'.')}</p>
+  <table style="margin-top:30px"><tbody><tr><td style="text-align:left;height:60px;vertical-align:top">Master / Chief Officer</td><td style="text-align:left;vertical-align:top">Surveyor · Expert</td></tr></tbody></table>`}
+function rpBunker(v){const bc=bunkerCalc(v),m=v.meta||{};return`<h1 style="font:700 26px Barlow Condensed,sans-serif;margin:0">BUNKER SURVEY REPORT · RAPPORT DE SOUTAGE</h1><p style="color:#555">${esc(v.name)} · ${esc(v.bk.port||m.port||'')} · ${esc(v.bk.date||'')} · trim ${F(N(v.bk.trim)||0,2)} m · list ${F(N(v.bk.list)||0,1)}°</p>
+  <table><thead><tr><th>Tank</th><th>Prod.</th><th>Sound. corr. m</th><th>GOV m³</th><th>T °C</th><th>ρ15</th><th>VCF</th><th>GSV m³</th><th>WCF</th><th>MT</th></tr></thead><tbody>${bc.rows.map(r=>`<tr><td>${esc(r.t.name)}</td><td>${esc(r.t.prod)}</td><td>${F(r.sc,3)}</td><td>${F(r.gov,3)}</td><td>${esc(r.q.temp||'—')}</td><td>${esc(r.q.rho||'—')}</td><td>${F(r.vcf,4)}</td><td>${F(r.gsv,3)}</td><td>${F(r.wcf,4)}</td><td>${F(r.m,2)}</td></tr>`).join('')}</tbody></table>
+  <h3>Summary · Synthèse</h3><table><thead><tr><th>Product</th><th>Measured MT</th><th>Ship's figure MT</th><th>Diff.</th></tr></thead><tbody>${Object.entries(bc.byP).map(([p,x])=>{const b=N(v.bk.book?.[p]);return`<tr><td>${p}</td><td>${F(x,2)}</td><td>${F(b,2)}</td><td>${ok(b)?F(x-b,2)+' ('+F((x-b)/b*100,2)+' %)':'—'}</td></tr>`}).join('')}</tbody></table><p style="margin-top:12px">VCF: ASTM D1250 Table 54B (54D lubricants). Mass in air = GSV × (ρ15 − 0.0011).</p>`}
+function rpStow(v){const c=condition(v);return`<h1 style="font:700 26px Barlow Condensed,sans-serif;margin:0">LOADING CONDITION · CONDITION DE CHARGEMENT</h1><p style="color:#555">${esc(v.name)} · ${TYPES[v.type]}</p>
+  <table><tbody>${[['Displacement · Déplacement',F(c.D,0)+' t'],['Deadweight · Port en lourd',F(c.dwt,0)+' t'],['Cargo · Cargaison',F(c.cargo,0)+' t'],['Drafts F / M / A',`${F(c.Tf+(v.keel||0),2)} / ${F(c.Tm+(v.keel||0),2)} / ${F(c.Ta+(v.keel||0),2)} m`],['Trim · Assiette',F(c.trim,2)+' m'],['KM / KG',F(c.h.km,2)+' / '+F(c.Z,2)+' m'],['FSC',F(c.fsc,3)+' m'],['GM corrected · GM corrigé',F(c.gm,2)+' m'],['List · Gîte',F(c.list||0,2)+'°'],['Margin to summer mark',F(c.rem,0)+' t']].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>
+  <h3>Items · Postes</h3><table><thead><tr><th>Item</th><th>W t</th><th>LCG m</th><th>VCG m</th></tr></thead><tbody>${(v.type==='container'?[...c.it.filter(i=>i.n!=='cnt'),{n:`Containers (${v.st.boxes.length} u)`,w:c.cargo,x:sum(c.it.filter(i=>i.n==='cnt').map(i=>i.w*i.x))/(c.cargo||1),z:sum(c.it.filter(i=>i.n==='cnt').map(i=>i.w*i.z))/(c.cargo||1)}]:c.it).map(i=>`<tr><td>${esc(i.n)}</td><td>${F(i.w,0)}</td><td>${F(i.x,2)}</td><td>${F(i.z,2)}</td></tr>`).join('')}</tbody></table>
+  ${(()=>{const sg=strength(v,c),st=[1,2,3,4,5,6,7,8,9].map(k=>Math.round(k/10*sg.n));return`<h3>Longitudinal strength · Résistance longitudinale (${sg.port?'harbour':'seagoing'})</h3><table><thead><tr><th>Station</th><th>x m</th><th>SF t</th><th>% perm.</th><th>BM t·m</th><th>% perm.</th></tr></thead><tbody>${st.map((i,k)=>`<tr><td>${(k+1)/10} L</td><td>${F(sg.X[i],1)}</td><td>${F(sg.SF[i],0)}</td><td>${F(sg.pS(i)*100,0)}</td><td>${F(sg.BM[i],0)}</td><td>${F(sg.pB(i)*100,0)}</td></tr>`).join('')}</tbody></table>
+  <p>Max SF ${F(sg.mx.sf*100,0)} % · max BM ${F(sg.mx.bm*100,0)} % of permissible. Sources: limits ${sg.limsrc==='manuel'?'loading manual':'estimated (IACS UR S11)'}, lightweight ${sg.lsrc==='manuel'?'booklet distribution':'estimated distribution'}, buoyancy ${sg.lsrcB==='Bonjean'?'Bonjean curves':'estimated hull form'}.</p>`})()}
+  ${v.type==='container'&&v.ct?(()=>{const d=dgCheck(v);return d.list.length?`<h3>Dangerous goods · Marchandises dangereuses</h3><table><thead><tr><th>Position</th><th>Class</th><th>UN</th><th>Status</th></tr></thead><tbody>${d.list.map(x=>{const b=d.bad.filter(q=>q.a===x||q.b===x);return`<tr><td>${posCode(x)}</td><td>${esc(x.imo)}</td><td>${esc(x.un||'—')}</td><td style="text-align:left">${b.length?b.map(q=>'NOT OK vs '+posCode(q.a===x?q.b:q.a)+' : '+esc(q.why)).join('<br>'):'OK'}</td></tr>`}).join('')}</tbody></table>`:''})():''}
+  <p style="margin-top:12px">${srcLine(v)}</p>`}
+function srcLine(v){return`Data sources · Sources : hydrostatics ${v.estimated?'ESTIMATED':'stability booklet'} · tank tables ${v.tanks.some(t=>t.est)?'partly ESTIMATED':'shipyard'} · trim corrections ${v.tanks.every(t=>pm(t.trimTab))?'shipyard tables':'geometric / tables'}.`}
+function renderReports(){const v=cur(),k=S.ui.rp||'draft',m=v.meta??={};document.querySelectorAll('#rp-kind button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
+  $('#rp-meta').innerHTML=`<div class="fgrid" style="grid-template-columns:minmax(0,1fr)">${[['surveyor','Expert'],['company','Société'],['client','Client'],['port','Port'],['place','Lieu / poste'],['date','Date'],['cargo','Marchandise']].map(([f,l])=>`<label class="f">${l}${fld('meta.'+f,'','',`inputmode="text"${f==='date'?' type="date"':''}`)}</label>`).join('')}<label class="f">Observations<textarea data-k="meta.remarks" rows="3">${esc(m.remarks||'')}</textarea></label></div>`;
+  outReports()}
+function outReports(){const v=cur(),k=S.ui.rp||'draft';$('#rp-paper').innerHTML=k==='draft'?rpDraft(v):k==='bunker'?rpBunker(v):rpStow(v)}
+const docHtml=()=>`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(cur().name)} report</title><style>body{font:14px/1.45 Arial,sans-serif;max-width:860px;margin:30px auto;color:#111}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px 7px;text-align:right}td:first-child,th:first-child{text-align:left}h3{margin:20px 0 6px}</style></head><body>${$('#rp-paper').innerHTML}</body></html>`;
+async function dl(name,data,el){const msg=el||$('#rp-msg');try{const d=window.claude?await window.claude.use('downloads'):null;if(d){await d.save({filename:name,data});msg.textContent='Fichier enregistré.';return}}catch(e){if(e?.code==='declined'){msg.textContent='Téléchargement annulé.';return}if(e?.code&&!['unavailable','not_granted','capability_disabled','capability_removed'].includes(e.code)){msg.textContent='Téléchargement impossible ('+e.code+').';return}}
+  try{const u=URL.createObjectURL(new Blob([data],{type:name.endsWith('.json')?'application/json':'text/html'})),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);msg.textContent='Fichier téléchargé.'}catch(e){msg.textContent='Téléchargement indisponible ici : utilisez « Copier le texte ».'}}
+$('#app-url').textContent=APP_URL;
+$('#app-copy').onclick=async()=>{try{await navigator.clipboard.writeText(APP_URL);$('#app-msg').textContent='Lien copié.'}catch(e){$('#app-msg').textContent='Copie refusée : sélectionnez le lien ci-dessus.'}};
+$('#app-dl').onclick=()=>{if(!PRISTINE){$('#app-msg').textContent='Export indisponible.';return}let h=PRISTINE;if($('#app-data').checked)h=h.replace('<body>','<body><script data-own id="seed" type="application/json">'+JSON.stringify({...S,saved:Date.now()}).replace(/</g,'\\u003c')+'<\/script>');dl('Marisurv.html',h,$('#app-msg'))};
+if(STANDALONE){$('#rp-print').hidden=false;$('#rp-print').onclick=()=>window.print()}
+$('#rp-dl').onclick=()=>dl(`${cur().name.replace(/[^\w-]+/g,'_')}_${S.ui.rp||'draft'}.html`,docHtml());
+$('#rp-json').onclick=()=>dl('marisurv_donnees.json',JSON.stringify(S,null,1));
+$('#rp-copy').onclick=async()=>{try{await navigator.clipboard.writeText($('#rp-paper').innerText);$('#rp-msg').textContent='Texte copié.'}catch(e){$('#rp-msg').textContent='Copie refusée par le navigateur.'}};
+$('#rp-imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!j.vessels?.length)throw 0;S=j;S.ui??=demo().ui;save();renderAll();$('#rp-msg').textContent='Données importées.'}catch(x){$('#rp-msg').textContent='Fichier JSON invalide.'}};
+document.querySelectorAll('#rp-kind button').forEach(b=>b.onclick=()=>{S.ui.rp=b.dataset.k;save();renderReports()});
+
+/* ---------- AI review ---------- */
+async function ai(kind){const v=cur(),box=$(kind==='draft'?'#ds-ai':kind==='bunker'?'#bk-ai':'#st-ai');let data;
+  if(kind==='draft'){const ri=dsCalc(v,v.ds.initial),rf=dsCalc(v,v.ds.final),p=x=>x.ok?{F:x.Fc,M:x.Mc,A:x.Ac,trim:x.trim,defl:x.defl,MMM:x.MMM,disp:x.h.disp,FTC:x.FTC,STC:x.STC,rho:x.rho,D:x.D2,deduct:x.ded,net:x.net,const:x.cst,sigma:x.sig,alerts:x.W.map(w=>w.t)}:'incomplet';data={vessel:{type:v.type,lbp:v.lbp,light:v.light.w},op:v.ds.op,initial:p(ri),final:p(rf),bl:v.ds.bl}}
+  else if(kind==='bunker'){const b=bunkerCalc(v);data={rows:b.rows.map(r=>({tank:r.t.name,prod:r.t.prod,fill:r.fill,T:r.q.temp,rho:r.q.rho,vcf:r.vcf,mt:r.m})),byProduct:b.byP,book:v.bk.book}}
+  else{const c=condition(v);data={type:v.type,D:c.D,cargo:c.cargo,drafts:[c.Tf,c.Tm,c.Ta],trim:c.trim,KG:c.Z,KM:c.h.km,FSC:c.fsc,GM:c.gm,list:c.list,margin:c.rem,alerts:stowChecks(v,c).map(w=>w.t),ct:v.type==='container'?(x=>({over:x.over.size,hatch:x.hatch.size,stack:x.stack.length,imo:x.imo.size,rf:x.rf.size}))(ctChecks(v)):null}}
+  box.classList.remove('muted');box.textContent='Analyse en cours…';
+  try{const s=await window.claude.use('sample');if(!s)throw{code:'not_granted'};const r=await s(`Tu es expert maritime senior (marine surveyor, 25 ans), spécialiste du draft survey (code UN/ECE), du bunker survey (ASTM D1250, ISO 13739) et de la stabilité (IS Code 2008). Analyse ces résultats ${kind==='draft'?'de pesée par tirants d’eau':kind==='bunker'?'de bunker survey':'de condition de chargement'} et réponds en français, en texte brut sans markdown, 180 mots maximum, en trois parties titrées : Constat / À vérifier sur le terrain / Recommandation. Sois précis et chiffré, sans inventer de données.\n\nDonnées JSON :\n${JSON.stringify(data)}`,{modelTier:'default',onText:({text})=>{box.textContent=text}});box.textContent=r.text}
+  catch(e){box.textContent=e?.code==='rate_limited'?'Trop de demandes : réessayez dans un instant.':'Analyse IA indisponible dans cette vue.'}}
+document.querySelectorAll('[data-ai]').forEach(b=>b.onclick=()=>ai(b.dataset.ai));
+
+/* ---------- binding & routing ---------- */
+document.addEventListener('input',e=>{const el=e.target,k=el.dataset?.k;if(!k)return;const v=cur();let val=el.value;if(el.dataset.num){val=N(val);if(!ok(val))return}setPath(v,k,val);save();
+  if(k==='name'){renderVessels()}if(k==='type'){if(v.type==='container'&&!v.ct){const nv=makeVessel({name:v.name,type:'container',L:v.lbp,B:v.breadth,D:v.depth,T:v.tmax,Cb:0.66,Cw:0.8,light:v.light.w});v.ct=nv.ct;v.st.pods=nv.st.pods}renderVessels()}
+  clearTimeout(el._t);el._t=setTimeout(refresh,120)});
+document.addEventListener('change',e=>{if(e.target.tagName==='SELECT'&&e.target.dataset.k)refresh()});
+function refresh(){const a=document.activeElement,k=a?.dataset?.k;let pos=null;try{pos=a.selectionStart}catch(e){}const h=view();if(h==='draft')outDraft();else if(h==='bunker')outBunker();else if(h==='stowage')outStow();else if(h==='reports')outReports();if(k&&!document.contains(a)){const n=document.querySelector(`[data-k="${CSS.escape(k)}"]`);if(n){n.focus();try{if(pos!=null)n.setSelectionRange(pos,pos)}catch(e){}}}}
+document.querySelectorAll('#ds-which button').forEach(b=>b.onclick=()=>{S.ui.w=b.dataset.w;save();renderDraft()});
+document.querySelectorAll('#ds-op button').forEach(b=>b.onclick=()=>{cur().ds.op=b.dataset.op;save();renderDraft()});
+const VIEWS=['draft','bunker','stowage','ship','reports'];const view=()=>{const h=location.hash.slice(1);return VIEWS.includes(h)?h:'draft'};
+function renderVessels(){$('#vessel').innerHTML=S.vessels.map(v=>`<option value="${esc(v.id)}" ${v.id===S.vid?'selected':''}>${esc(v.name)}</option>`).join('');const cv=cur();cv.str??={mode:'sea',ref:'mid',ls:'',bj:'',lim:''};const rd=!cv.estimated&&!cv.tanks.some(t=>t.est)&&parseRows(cv.str.lim,4).length;$('#vtype').textContent=(TYPES[cv.type]||'')+(rd?' · données chantier':' · données estimées');$('#vtype').style.background=rd?'var(--ok)':'#8a5a00'}
+function renderAll(){renderVessels();const h=view();document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+h));  document.querySelectorAll('#tabs a').forEach(a=>{if(a.hash==='#'+h)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  ({draft:renderDraft,bunker:renderBunker,stowage:renderStow,ship:renderShip,reports:renderReports})[h]()}
+$('#vessel').onchange=e=>{S.vid=e.target.value;undo=[];save();renderAll()};
+addEventListener('hashchange',renderAll);
+renderAll();
+if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
+let instEv=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('#inst').hidden=false});
+$('#inst').onclick=async()=>{if(!instEv)return;instEv.prompt();await instEv.userChoice.catch(()=>{});instEv=null;$('#inst').hidden=true};
+addEventListener('appinstalled',()=>{$('#inst').hidden=true});
+
+/* ---------- capabilities: sync + AI ---------- */
+(async()=>{try{const s=await window.claude?.use?.('sample');if(s)document.querySelectorAll('[data-ai]').forEach(b=>b.hidden=false)}catch(e){}})();
+(async()=>{try{const db=await window.claude?.use?.('db'),u=await window.claude?.use?.('user');if(!db||!u)return;const id=await u.id();if(!id)return;const ref=db.collection('data/users/'+id).doc('state');
+  const snap=await ref.get();if(snap.exists&&!snap.metadata?.fromCache){const d=snap.data();if(d?.saved>(S.saved||0)){try{const j=JSON.parse(d.json);if(j.vessels?.length){S=j;renderAll()}}catch(e){}}}
+  dbRef=ref;$('#sync').textContent='Synchronisé avec votre compte'}catch(e){}})();
+}
+</script>
+</body>
+</html>
