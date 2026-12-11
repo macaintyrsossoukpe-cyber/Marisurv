@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marisurv Ops</title>
+<meta name="claude:search" content="Logiciel de supercargo pour optimiser le chargement et le déchargement d'un navire à quai : affectation des grues de bord et de quai aux cales, équilibrage pour supprimer la cale longue, contraintes de camions, magasins et équipes, simulation des aléas, temps de planche, surestaries et prime de célérité. Diagramme de Gantt des grues, courbes d'avancement et leviers de gain chiffrés en jours et en dollars.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b3b55">
+<link rel="icon" type="image/png" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE  supercargo's working tool: decisive, figures first, every recommendation priced in days and dollars
+   IDEA   the port's berth board and crane schedule: one lane per crane, coloured by hold, the long hatch exposed
+   PICTURE a live Gantt of cranes against time with hold finish marks, plus cumulative curves optimised vs usual plan
+   COLOUR Marisurv sea blue band, white surface, SOLAS orange for the gain, one colour per hold
+   TYPE   Barlow Condensed for figures and titles, Barlow for text
+   LAYOUT KPI strip under the title, Gantt full width, action plan and levers side by side; stacks under 900px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07151d);--panel:light-dark(#f3f6f8,#0d212c);--line:light-dark(#d5dee4,#1f3a48);--ink:light-dark(#0c1a23,#e4edf2);--mute:light-dark(#4f626e,#93aab7);--sea:#0b3b55;--sea2:#0e4d6e;--acc:#ff6a13;--ok:light-dark(#11805c,#3fcf98);--warn:light-dark(#9a6a00,#f0b93a);--bad:light-dark(#c23324,#ff6b5c);--field:light-dark(#ffffff,#091a23)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;letter-spacing:-.01em}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;font-weight:700;text-wrap:balance}
+h2{font-size:22px;line-height:1.1;margin:0 0 12px;font-weight:600}
+h3{font-size:18px;margin:16px 0 8px;font-weight:600}
+p{margin:0 0 10px}
+.top{background:var(--sea);color:#fff;padding:12px max(3vw,16px) 0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 22px;align-items:center}
+.brand{display:flex;align-items:center;gap:10px;font:700 26px/1 "Barlow Condensed",sans-serif}
+.brand small{display:block;font:500 14px/1.2 Barlow,sans-serif;opacity:.75}
+.vsel{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.vsel select,.vsel .btn{background:#0a3149;color:#fff;border:1px solid #2f6b8b}
+.vsel select{border-radius:8px;height:42px;padding:0 10px;font:600 16px Barlow,sans-serif;width:min(380px,100%)}
+.toplink{color:#cfe3ee;font-size:14px;text-align:right}
+.toplink a{color:#fff}
+nav.tabs{grid-column:1/-1;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+nav.tabs a{flex:none;color:#cfe3ee;text-decoration:none;padding:12px 16px 13px;font:600 17px "Barlow Condensed",sans-serif;border-radius:8px 8px 0 0}
+nav.tabs a:hover{color:#fff;background:#0e4d6e}
+nav.tabs a[aria-current=page]{background:var(--bg);color:var(--ink)}
+main{max-width:1320px;margin:0 auto;padding:20px max(3vw,16px) 60px}
+.view{display:none}
+.view.on{display:block}
+.head{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;margin-bottom:14px}
+.head p{color:var(--mute);margin:4px 0 0;max-width:72ch}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.mt{margin-top:16px}
+.g2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.kpi{background:var(--bg);padding:14px 16px}
+.kpi .l{font-size:14px;color:var(--mute)}
+.kpi .v{font:700 clamp(28px,3.4vw,40px)/1.05 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi .s{font-size:14px;color:var(--mute)}
+.kpi.hi{background:var(--sea);color:#fff}
+.kpi.hi .l,.kpi.hi .s{color:#bcd6e4}
+.kpi.hi .v{color:var(--acc)}
+.fig{position:relative;min-height:360px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font-family:Barlow,sans-serif}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--panel);flex-wrap:wrap}
+.seg button{border:0;background:none;color:var(--ink);font:600 15px Barlow,sans-serif;padding:0 14px;min-height:38px;border-radius:8px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--sea);color:#fff}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 15px Barlow,sans-serif;cursor:pointer;text-decoration:none}
+.btn:hover{border-color:var(--sea2)}
+.btn.pri{background:var(--sea);border-color:var(--sea);color:#fff}
+.btn.acc{background:var(--acc);border-color:var(--acc);color:#1a0c03}
+.btn[hidden]{display:none}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+input,select,textarea{font:16px Barlow,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:0 10px;height:42px;width:100%}
+textarea{height:auto;padding:10px}
+input[type=checkbox]{width:20px;height:20px;padding:0}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+input.n{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:13px;font-weight:600;color:var(--mute)}
+th:first-child,td:first-child,th.l,td.l{text-align:left}
+td input,td select{height:38px;min-width:5.5em}
+tr.sum td{font-weight:700;border-top:2px solid var(--ink)}
+.pill{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:currentColor}
+.pill.warn{color:var(--warn);border-color:currentColor}
+.pill.bad{color:var(--bad);border-color:currentColor}
+.dot{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.steps li{background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--sea2);border-radius:8px;padding:9px 12px;font-size:15px;line-height:1.4}
+.steps li.key{border-left-color:var(--acc)}
+.meter{height:10px;border-radius:99px;background:var(--line);overflow:hidden;min-width:70px}
+.meter i{display:block;height:100%;background:var(--sea2)}
+.meter i.hot{background:var(--acc)}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+.muted{color:var(--mute);font-size:14px}
+.reach{display:flex;gap:4px;flex-wrap:wrap}
+.reach label{display:inline-flex;gap:3px;align-items:center;font-size:13px;border:1px solid var(--line);border-radius:6px;padding:2px 6px;background:var(--bg)}
+.reach input{width:16px;height:16px}
+.paper{background:#fff;color:#111;border-radius:6px;padding:28px;max-width:900px;margin:0 auto}
+.paper th,.paper td{color:#111;border-color:#ccc}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);max-width:min(560px,94vw);padding:20px}
+dialog::backdrop{background:rgb(4 20 30/.55)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-top:8px}
+@media print{header,.view:not(#v-rapport),#v-rapport .head,#v-rapport .side{display:none!important}#v-rapport{display:block!important}main{padding:0}.paper{padding:0;max-width:none}}
+@media(max-width:900px){.g2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.top{grid-template-columns:minmax(0,1fr)}.toplink{text-align:left}table{font-size:14px}th,td{padding:6px 5px}.panel{padding:12px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="7" fill="#ff6a13"/><path d="M7 27h20M11 27V9h14M11 13l14-4M23 9v9" stroke="#0b3b55" stroke-width="2.6" stroke-linecap="round" fill="none"/><rect x="20" y="18" width="6" height="4" fill="#0b3b55"/></svg><div>Marisurv Ops<small>Supercargo · optimisation à quai</small></div></div>
+  <div class="vsel"><select id="call" aria-label="Escale active"></select><button class="btn" id="c-ren">Renommer</button></div>
+  <div class="toplink"><a id="to-ms" href="../">Marisurv ↗</a><br><span id="sync">Sauvegarde sur cet appareil</span></div>
+  <nav class="tabs" id="tabs"><a href="#plan">Plan optimisé</a><a href="#escale">Escale &amp; cargaison</a><a href="#moyens">Moyens</a><a href="#suivi">Suivi</a><a href="#planche">Temps de planche</a><a href="#rapport">Rapport</a></nav>
+</header>
+<main>
+<section class="view" id="v-plan">
+  <div class="head"><div><h1 id="pl-h">Plan optimisé</h1><p id="pl-p"></p></div><div class="seg" id="pl-view"><button data-v="opt">Optimisé</button><button data-v="naive">Habituel</button></div></div>
+  <div class="kpis" id="pl-k"></div>
+  <div class="panel mt" style="padding:10px 6px 6px"><div class="fig" id="gfig"><svg id="gantt" role="img" aria-label="Diagramme de Gantt des grues"></svg></div><div class="legend" id="pl-leg" style="padding:0 10px 6px"></div></div>
+  <div class="g2 mt">
+    <div class="panel"><h2>Plan d'action</h2><ol class="steps" id="pl-act"></ol></div>
+    <div><div class="panel"><h2>Goulots d'étranglement</h2><div id="pl-bot"></div></div>
+      <div class="panel mt"><div class="bar" style="justify-content:space-between"><h2 style="margin:0">Leviers de gain</h2><button class="btn" id="lv-go">Calculer</button></div><div class="scroll" id="pl-lev" style="margin-top:8px"><p class="muted">Teste automatiquement 8 leviers (équipes, grue, camions, magasin, relèves…) et chiffre le gain en jours et en dollars.</p></div></div></div>
+  </div>
+  <div class="panel mt"><h2>Contrôle de résistance dans Marisurv</h2><div class="bar"><label class="f" style="width:240px">Étape du plan (heures après le début)<input type="range" id="stp" min="0" max="100" value="50" style="height:30px"></label><span id="stp-l" class="muted"></span><button class="btn" id="stp-go">Envoyer cette étape à Marisurv</button></div><p class="note" id="stp-m">Envoie les quantités restant à bord à cet instant dans le plan de chargement Marisurv du navire, pour vérifier assiette, GM, efforts tranchants et moments fléchissants à chaque passe.</p></div>
+</section>
+
+<section class="view" id="v-escale">
+  <div class="head"><div><h1>Escale &amp; cargaison</h1><p>Opération, horaires de travail, quantités par cale et type de marchandise. Le type fixe les cadences par défaut, la sensibilité à la pluie et la phase de fin de cale.</p></div><div class="bar"><button class="btn pri" id="imp-ms">Importer un navire de Marisurv</button><button class="btn" id="c-new">Nouvelle escale</button><button class="btn" id="c-del">Supprimer</button></div></div>
+  <div class="panel"><div class="fgrid" id="es-f"></div></div>
+  <div class="panel mt"><div class="bar" style="justify-content:space-between"><h2 style="margin:0">Cales et cargaison</h2><button class="btn" id="h-add">Ajouter une cale</button></div><div class="scroll" id="es-h" style="margin-top:8px"></div>
+    <p class="note">« Grues max » = nombre de grues autorisées en même temps sur la cale (2 si l'écoutille est assez longue). Les cales sont listées de l'avant vers l'arrière.</p></div>
+  <div class="panel mt"><h2>Arrêts programmés</h2><div id="es-s"></div><button class="btn" id="s-add" style="margin-top:8px">Ajouter un arrêt</button><p class="note">Jours fériés, prière du vendredi, fermeture du port, attente de documents… Toutes les grues sont arrêtées sur ces périodes.</p></div>
+</section>
+
+<section class="view" id="v-moyens">
+  <div class="head"><div><h1>Moyens</h1><p>Grues de bord et de quai, rampes et pompes, équipes de dockers, camions, magasin. Chaque grue n'atteint que les cales cochées.</p></div><button class="btn" id="cr-add">Ajouter une grue</button></div>
+  <div class="panel"><h2>Engins</h2><div class="scroll" id="mo-c"></div><p class="note">Facteur = capacité relative de l'engin (benne de 15 m³ au lieu de 12 = 1,25). Déplacement = minutes perdues pour changer de cale (orientation d'une grue de bord, translation d'une grue de quai).</p></div>
+  <div class="g2 mt"><div class="panel"><h2>Équipes et organisation</h2><div class="fgrid" id="mo-o"></div></div>
+    <div class="panel"><h2>Terre-plein, camions et magasin</h2><div class="fgrid" id="mo-l"></div><p class="note">Le débit des camions et la place en magasin limitent la cadence à quai pour le vrac et les marchandises diverses (pas pour les conteneurs, véhicules et liquides). Laisser 0 camion pour une évacuation directe illimitée (bande, trémie, silo).</p></div></div>
+  <div class="panel mt"><h2>Cadences brutes par engin (par heure)</h2><div class="scroll" id="mo-r"></div><p class="note">Valeurs de départ prudentes pour des ports d'Afrique de l'Ouest. Ajustez-les avec les cadences réelles observées : c'est la donnée qui fait la précision du plan.</p></div>
+</section>
+
+<section class="view" id="v-suivi">
+  <div class="head"><div><h1>Suivi en temps réel</h1><p>Saisissez le réalisé par cale à chaque relève : le logiciel recalcule la fin, compare au plan et replanifie le reste au mieux.</p></div></div>
+  <div class="g2"><div class="panel"><h2>Point d'avancement</h2><label class="f" style="max-width:260px">Date et heure du point<input type="datetime-local" id="tk-at"></label><div class="scroll mt" id="tk-h"></div><div class="bar mt"><button class="btn acc" id="tk-go">Enregistrer et replanifier</button><button class="btn" id="tk-undo">Supprimer le dernier point</button></div><p class="note" id="tk-m"></p></div>
+    <div class="panel"><h2>Réalisé contre plan</h2><div class="fig" style="min-height:300px"><svg id="tk-svg" role="img" aria-label="Courbe d'avancement réalisée et planifiée"></svg></div><div id="tk-k"></div></div></div>
+</section>
+
+<section class="view" id="v-planche">
+  <div class="head"><div><h1>Temps de planche</h1><p>Starie (laytime), surestaries et prime de célérité selon la charte-partie : la valeur en dollars du travail du supercargo.</p></div></div>
+  <div class="g2"><div class="panel"><h2>Clauses de la charte-partie</h2><div class="fgrid" id="lt-f"></div><h3>Jours exclus (SHEX)</h3><div class="reach" id="lt-d"></div></div>
+    <div class="panel"><h2>Résultat</h2><div class="scroll" id="lt-r"></div><p class="note">Le temps compte dès la NOR + délai de notification, ou dès le début des opérations si plus tôt. Une fois en surestaries, tout le temps compte (« once on demurrage, always on demurrage »). WWD : la part de pluie prévue est exclue.</p></div></div>
+</section>
+
+<section class="view" id="v-rapport">
+  <div class="head"><div><h1>Rapport</h1><p>Plan de chargement ou de déchargement à remettre au commandant, à l'agent et au client.</p></div><div class="bar side"><button class="btn pri" id="rp-dl">Télécharger</button><button class="btn" id="rp-pr">Imprimer / PDF</button><button class="btn" id="rp-json">Exporter les données</button><label class="btn" for="rp-imp">Importer</label><input type="file" id="rp-imp" accept=".json" hidden></div></div>
+  <p class="note side" id="rp-m"></p>
+  <div class="scroll"><div class="paper" id="rp-p"></div></div>
+</section>
+</main>
+<dialog id="dlg"><form method="dialog"><h2 id="dlg-h"></h2><div id="dlg-b"></div><div class="bar" style="justify-content:flex-end;margin-top:16px"><button class="btn" value="cancel" formnovalidate>Annuler</button><button class="btn pri" value="ok" id="dlg-ok">OK</button></div></form></dialog>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const N=v=>{if(v==null)return NaN;if(typeof v==='number')return v;const s=String(v).trim().replace(/\s/g,'').replace(',','.');return s===''?NaN:+s};
+const ok=Number.isFinite,F=(x,d=0)=>ok(x)?x.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d}):'—',sum=a=>a.reduce((s,x)=>s+(ok(x)?x:0),0);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const HC=['#1f6fd1','#e0542a','#12957a','#b6479b','#c48a0c','#5b5fc7','#6f8a1e','#c2410c','#0e7490','#9d174d','#4d7c0f','#7c3aed'];
+const KINDS={bord:'Grue de bord',quai:'Grue de quai / mobile',rampe:'Rampe Ro-Ro',pompe:'Pompe de cargaison'};
+const CT={grain:{l:'Céréales en vrac',u:'t',r:{bord:120,quai:200},rain:1,clean:1,land:1},cement:{l:'Ciment / clinker en vrac',u:'t',r:{bord:130,quai:220},rain:1,clean:1,land:1},ore:{l:'Minerai, charbon, bauxite',u:'t',r:{bord:180,quai:350},rain:0,clean:1,land:1},fert:{l:'Engrais en vrac',u:'t',r:{bord:120,quai:200},rain:1,clean:1,land:1},
+  bags:{l:'Sacs (riz, sucre, ciment)',u:'t',r:{bord:60,quai:75},rain:1,clean:0,land:1},steel:{l:'Acier (bobines, tôles, rond)',u:'t',r:{bord:110,quai:150},rain:0,clean:0,land:1},project:{l:'Colis lourds / projet',u:'t',r:{bord:35,quai:50},rain:0,clean:0,land:1},timber:{l:'Bois / grumes',u:'t',r:{bord:80,quai:110},rain:0,clean:0,land:1},
+  cont:{l:'Conteneurs',u:'mvts',r:{bord:16,quai:24},rain:0,clean:0,land:0},veh:{l:'Véhicules (Ro-Ro)',u:'unités',r:{rampe:90},rain:0,clean:0,land:0},liquid:{l:'Vrac liquide',u:'t',r:{pompe:700},rain:0,clean:0,land:0}};
+const pad=n=>String(n).padStart(2,'0');
+const dLoc=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(s||'');return m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]):null};
+const sLoc=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const addH=(d,h)=>new Date(d.getTime()+h*3600e3);
+const fDT=d=>d?d.toLocaleString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
+const fD=h=>ok(h)?F(h/24,1)+' j':'—';
+
+/* ---------- demo ---------- */
+function demoCall(){const now=new Date();now.setDate(now.getDate()+2);now.setHours(7,0,0,0);
+  const H=[['Cale 1',9800,64],['Cale 2',11600,36],['Cale 3',10400,8],['Cale 4',11800,-20],['Cale 5',8400,-48]].map(([n,q,x])=>({id:uid(),name:n,lcg:x,type:'grain',qty:q,max:2}));
+  const C=[0,1,2,3].map(i=>({id:uid(),name:`Grue bord ${i+1}`,kind:'bord',reach:[H[i].id,H[i+1].id],home:H[i].id,factor:1,move:10}));
+  C.push({id:uid(),name:'Grue mobile quai',kind:'quai',reach:H.map(h=>h.id),home:H[3].id,factor:1,move:35});
+  return{id:uid(),name:'MV Kora Spirit · blé',lbp:192,op:'disch',start:sLoc(now),nor:sLoc(addH(now,-15)),turn:12,forecast:10,shifts:3,shiftStart:7,change:30,meal:45,eff:68,avail:92,rain:6,gangs:5,
+    passes:{on:true,tol:30},cleanPct:8,cleanF:45,holds:H,cranes:C,stops:[],land:{trucks:24,truckT:32,cycle:95,direct:60,wcap:24000,stock:9000,evac:280,supply:0},
+    rates:JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(CT).map(([k,v])=>[k,v.r])))),cp:{mode:'rate',rate:5500,days:'',shex:[0],wwd:true,dem:16000,desp:8000,basis:'WTS'},track:[],mvId:''}}
+const KEY='marisurv.ops.v1';let S;try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}
+if(!S?.calls?.length){const c=demoCall();S={v:1,calls:[c],cid:c.id,ui:{view:'opt'}}}
+const cur=()=>S.calls.find(c=>c.id===S.cid)||S.calls[0];
+let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));$('#sync').textContent='Enregistré · '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}catch(e){$('#sync').textContent='Sauvegarde impossible'}},500)}
+function setPath(o,p,v){const k=p.split('.');let x=o;for(let i=0;i<k.length-1;i++){x[k[i]]??={};x=x[k[i]]}x[k.at(-1)]=v}
+const getPath=(o,p)=>p.split('.').reduce((x,k)=>x==null?x:x[k],o);
+const fld=(p,ph='',num=1,extra='')=>`<input class="${num?'n':''}" ${num?'inputmode="decimal" data-num="1"':''} data-k="${p}" value="${esc(getPath(cur(),p)??'')}" placeholder="${esc(ph)}" ${extra}>`;
+
+/* ---------- simulation engine ---------- */
+function rng(seed){let s=seed%2147483647||7;return()=>(s=s*16807%2147483647)/2147483647}
+function rateOf(c,cr,h){const r=(c.rates?.[h.type]?.[cr.kind])??CT[h.type]?.r?.[cr.kind]??0;return r*(N(cr.factor)||1)*(N(c.eff)||70)/100}
+function simulate(c,policy,o={}){
+  const dt=0.25,t0=dLoc(c.start)||new Date(),from=o.from||0,R=rng(o.seed||1),stoch=!!o.stoch,mod=o.mod||{};
+  const H=c.holds.filter(h=>N(h.qty)>0),Q=H.map(h=>N(h.qty)),rem=H.map((h,i)=>o.rem?Math.max(0,o.rem[h.id]??Q[i]):Q[i]),fin=H.map((h,i)=>rem[i]<=1e-6?from:null);
+  const CR=c.cranes.filter(cr=>cr.reach?.length),nC=CR.length,hi=Object.fromEntries(H.map((h,i)=>[h.id,i]));
+  const reach=CR.map(cr=>cr.reach.map(id=>hi[id]).filter(i=>i!=null)),rt=CR.map((cr,k)=>H.map((h,i)=>reach[k].includes(i)?rateOf(c,cr,h)*(mod.rateF?.[h.type]||1):0));
+  const gangs=(N(c.gangs)||0)+(mod.gangs||0),Ls=24/(N(c.shifts)||3),chg=(N(c.change)||0)*(mod.changeF??1)/60,meal=(N(c.meal)||0)/60,sh0=N(c.shiftStart)||7,av=(N(c.avail)||100)/100,rainP=(N(c.rain)||0)/100,tol=(c.passes?.on?N(c.passes.tol)||30:999)/100;
+  const cleanP=(N(c.cleanPct)||0)/100,cleanF=(N(c.cleanF)||50)/100,maxH=H.map((h,i)=>mod.max?.[i]??(N(h.max)||1));
+  const L=c.land||{},tr=(N(L.trucks)||0),Ct=tr?tr*(N(L.truckT)||30)*60/(N(L.cycle)||90)*(mod.truckF||1):Infinity,Dd=N(L.direct)||0,Wc=(N(L.wcap)||Infinity)*(mod.wcapF||1),Ev=(N(L.evac)||0)*(mod.evacF||1),Sup=N(L.supply)||0,load=c.op==='load';
+  let stock=N(L.stock)||0;const stops=(c.stops||[]).map(s=>[dLoc(s.from),dLoc(s.to)]).filter(s=>s[0]&&s[1]).map(s=>[(s[0]-t0)/36e5,(s[1]-t0)/36e5]);
+  const at=CR.map((cr,k)=>{const i=hi[cr.home];return policy==='naive'?null:(i!=null&&reach[k].includes(i)?i:null)}),moveUntil=new Array(nC).fill(-1),up=new Array(nC).fill(true);
+  const seg=CR.map(()=>[]),curve=[],holdT=H.map(()=>[]);let raining=false,t=from,last=-1,landUse=0,landBind=0,workSteps=0,craneWork=new Array(nC).fill(0),craneIdle=new Array(nC).fill(0),gangBind=0;
+  const pS=rainP>0?(dt/2)*rainP/(1-rainP):0,pE=dt/2,startHod=t0.getHours()+t0.getMinutes()/60;
+  const rec=(k,st,tt)=>{const s=seg[k],lst=s[s.length-1];if(lst&&lst.st===st&&Math.abs(lst.t1-tt)<1e-9)lst.t1=tt+dt;else s.push({st,t0:tt,t1:tt+dt})};
+  const score=(i,A)=>rem[i]/(A[i]||1e-9);
+  function assign(){const A=H.map(()=>0),cnt=H.map(()=>0),need=[];let g=gangs;
+    const pmin=Math.min(...H.map((h,i)=>rem[i]>1e-6?1-rem[i]/Q[i]:9)),elig=i=>rem[i]>1e-6&&(1-rem[i]/Q[i])<=pmin+tol;
+    const gNeed=k=>CR[k].kind!=='pompe';
+    if(policy==='naive'){for(let k=0;k<nC;k++){if(!up[k])continue;let i=at[k];if(i==null||rem[i]<=1e-6){const home=hi[CR[k].home]??reach[k][0];const cand=reach[k].filter(j=>rem[j]>1e-6&&!at.some((x,kk)=>kk!==k&&x===j)).sort((a,b)=>Math.abs(a-home)-Math.abs(b-home));const nj=cand[0]??null;if(nj!=null&&at[k]!=null&&nj!==at[k])moveUntil[k]=t+(N(CR[k].move)||0)/60;at[k]=nj}
+        if(at[k]!=null&&gNeed(k)){if(g<=0){at[k]=null;continue}g--}}return}
+    const keep=[];for(let k=0;k<nC;k++){const i=at[k];if(up[k]&&i!=null&&rem[i]>1e-6&&elig(i)&&cnt[i]<maxH[i]&&(!gNeed(k)||g>0)){cnt[i]++;A[i]+=rt[k][i];keep.push(k);if(gNeed(k))g--}else if(up[k])need.push(k)}
+    for(const k of need)at[k]=null;
+    let free=need.slice();while(free.length){let best=null;for(const k of free){if(gNeed(k)&&g<=0)continue;let el=reach[k].filter(i=>elig(i)&&cnt[i]<maxH[i]&&rt[k][i]>0);if(!el.length)el=reach[k].filter(i=>rem[i]>1e-6&&cnt[i]<maxH[i]&&rt[k][i]>0);
+        for(const i of el){const sc=score(i,A)*(1+0.001*reach[k].length);if(!best||sc>best.sc)best={k,i,sc}}}
+      if(!best)break;const{k,i}=best;const prev=seg[k].length?seg[k].at(-1).h:null;at[k]=i;cnt[i]++;A[i]+=rt[k][i];if(gNeed(k))g--;if(prev!=null&&prev!==i&&t>from)moveUntil[k]=t+(N(CR[k].move)||0)/60;free=free.filter(x=>x!==k)}
+    if(g<=0&&need.some(k=>at[k]==null))gangBind++;
+    for(let it=0;it<3;it++)for(const k of keep){const i0=at[k];if(i0==null)continue;let bestM=null;for(const i1 of reach[k]){if(i1===i0||!elig(i1)||cnt[i1]>=maxH[i1]||!rt[k][i1])continue;const before=Math.max(score(i0,A),score(i1,A)),after=Math.max(rem[i0]/((A[i0]-rt[k][i0])||1e-9),rem[i1]/(A[i1]+rt[k][i1]));
+        if(after<0.8*before&&rem[i1]>rt[k][i1]*2&&(!bestM||after<bestM.after))bestM={i1,after}}
+      if(bestM){A[i0]-=rt[k][i0];cnt[i0]--;A[bestM.i1]+=rt[k][bestM.i1];cnt[bestM.i1]++;at[k]=bestM.i1;moveUntil[k]=t+(N(CR[k].move)||0)/60}}}
+  const maxT=from+24*60;let nextDec=from;
+  while(t<maxT&&rem.some(x=>x>1e-6)){
+    if(stoch){for(let k=0;k<nC;k++){if(up[k]){if(R()<dt/3*(1-av)/av)up[k]=false}else if(R()<dt/3)up[k]=true}raining=raining?R()>pE:R()<pS}
+    const hod=((startHod+t)%24+24)%24,off=((hod-sh0)%Ls+Ls)%Ls,stopNow=off<chg||(off>=Ls/2&&off<Ls/2+meal)||stops.some(s=>t>=s[0]&&t<s[1]);
+    if(t>=nextDec||H.some((h,i)=>rem[i]<=1e-6&&fin[i]===t)){assign();nextDec=t+1}
+    const flow=H.map(()=>0),work=CR.map(()=>-1);
+    if(!stopNow){for(let k=0;k<nC;k++){const i=at[k];if(i==null||!up[k]||t<moveUntil[k]||rem[i]<=1e-6)continue;work[k]=i}
+      const per=H.map((h,i)=>work.filter(x=>x===i).length);
+      for(let k=0;k<nC;k++){const i=work[k];if(i<0)continue;const h=H[i],ct=CT[h.type]||{};let r=rt[k][i]*(per[i]>1?0.9:1)*(stoch?1:av);if(ct.rain){if(stoch?raining:false)r=0;else if(!stoch)r*=1-rainP}if(ct.clean&&rem[i]<cleanP*Q[i])r*=cleanF;flow[i]+=r}
+      const landI=H.map((h,i)=>CT[h.type]?.land?i:-1).filter(i=>i>=0),F0=sum(landI.map(i=>flow[i]));
+      let cap=Ct+Dd;if(!load){if(stock>=Wc)cap=Math.min(cap,Ev+Dd)}else{if(stock<=0)cap=Math.min(cap,Sup+Dd)}
+      if(F0>cap&&F0>0){const f=cap/F0;landI.forEach(i=>flow[i]*=f);landBind++}if(F0>0)landUse+=Math.min(1,F0/(cap||1));
+      let inL=0;for(let i=0;i<H.length;i++){const q=Math.min(rem[i],flow[i]*dt);rem[i]-=q;if(CT[H[i].type]?.land)inL+=q;if(rem[i]<=1e-6&&fin[i]==null){rem[i]=0;fin[i]=t+dt}}
+      const toW=Math.max(0,inL-Dd*dt);if(!load)stock=Math.max(0,Math.min(Wc,stock+toW-Ev*dt));else stock=Math.max(0,stock-toW+Sup*dt);workSteps++}
+    else if(!load)stock=Math.max(0,stock-Ev*dt);
+    for(let k=0;k<nC;k++){const st=stopNow?'stop':!up[k]?'panne':t<moveUntil[k]&&at[k]!=null?'move':work[k]>=0?'w':at[k]!=null&&rem[at[k]]>1e-6?'wait':'idle';rec(k,st,t);seg[k].at(-1).h=st==='w'||st==='move'||st==='wait'?at[k]:null;if(st==='w')craneWork[k]+=dt;if(st==='idle')craneIdle[k]+=dt}
+    if(Math.floor(t)!==last){last=Math.floor(t);curve.push([t,sum(rem),stock]);H.forEach((h,i)=>holdT[i].push(rem[i]))}
+    t+=dt}
+  const end=Math.max(...fin.map(x=>x??t));curve.push([end,sum(rem),stock]);
+  for(const s of seg)for(let j=s.length-1;j>0;j--){const a=s[j-1],b=s[j];if(a.st===b.st&&a.h===b.h&&Math.abs(a.t1-b.t0)<1e-9){a.t1=b.t1;s.splice(j,1)}}
+  return{H,CR,seg,curve,holdT,fin,end,from,t0,Q,landBind:landBind/Math.max(1,workSteps),landUse:landUse/Math.max(1,workSteps),gangBind,craneWork,craneIdle,done:!rem.some(x=>x>1e-6)}}
+function lowerBound(c,rem){const qq=h=>rem?Math.max(0,rem[h.id]??N(h.qty)):N(h.qty),H=c.holds.filter(h=>qq(h)>0),CR=c.cranes,ft=(1-((N(c.change)||0)+(N(c.meal)||0))/60/(24/(N(c.shifts)||3)))*(N(c.avail)||100)/100;
+  const tot=sum(H.map(qq)),cap=sum(CR.map(cr=>Math.max(0,...H.filter(h=>cr.reach?.includes(h.id)).map(h=>rateOf(c,cr,h)))));
+  const L=c.land||{},Ct=N(L.trucks)?N(L.trucks)*(N(L.truckT)||30)*60/(N(L.cycle)||90)+(N(L.direct)||0):Infinity,landT=sum(H.filter(h=>CT[h.type]?.land).map(qq));
+  const per=H.map(h=>{const rs=CR.filter(cr=>cr.reach?.includes(h.id)).map(cr=>rateOf(c,cr,h)).sort((a,b)=>b-a).slice(0,N(h.max)||1);return qq(h)/(sum(rs)||1e-9)});
+  const wx=1+((N(c.cleanPct)||0)/100)*(100/(N(c.cleanF)||100)-1),rf=H.some(h=>CT[h.type]?.rain)?1-(N(c.rain)||0)/100:1;
+  return Math.max(tot/(cap||1e-9),landT/Ct,...per)*wx/ft/rf}
+
+/* ---------- laytime ---------- */
+function laytime(c,endH,from=0){const cp=c.cp||{},t0=dLoc(c.start),nor=dLoc(c.nor),tot=sum(c.holds.map(h=>N(h.qty))),allowed=cp.mode==='fixed'?(N(cp.days)||0)*24:tot/(N(cp.rate)||1)*24;
+  const ls=nor?Math.min(0,(addH(nor,N(c.turn)||0)-t0)/36e5):0,ex=new Set((cp.shex||[]).map(Number)),rf=cp.wwd&&c.holds.some(h=>CT[h.type]?.rain)?(N(c.rain)||0)/100:0,dt=0.25;
+  let used=0,dem=0,t=ls,excl=0;for(;t<endH;t+=dt){const d=addH(t0,t);if(used>=allowed){dem+=dt;continue}if(ex.has(d.getDay())){excl+=dt;continue}used+=dt*(1-rf);excl+=dt*rf}
+  let ats=0;if(used<allowed){let u=used,tt=endH;while(u<allowed&&tt<endH+24*90){const d=addH(t0,tt);if(!ex.has(d.getDay()))u+=dt*(1-rf);tt+=dt}ats=tt-endH}
+  const saved=cp.basis==='ATS'?ats:Math.max(0,allowed-used),amt=dem>0?-dem/24*(N(cp.dem)||0):saved/24*(N(cp.desp)||0);
+  return{allowed,used,dem,saved:dem>0?0:saved,excl,amt,start:addH(t0,ls)}}
+
+/* ---------- plan view ---------- */
+let P={},MC=null;
+function compute(){const c=cur(),tk=c.track?.at(-1),t0=dLoc(c.start);let o={};
+  if(tk){const tt=(dLoc(tk.at)-t0)/36e5;o={from:Math.max(0,tt),rem:Object.fromEntries(c.holds.map(h=>[h.id,N(h.qty)-(N(tk.done?.[h.id])||0)]))}}
+  P={opt:simulate(c,'opt',o),naive:simulate(c,'naive',o),base:tk?simulate(c,'opt'):null,lb:(o.from||0)+lowerBound(c,o.rem)};return P}
+function renderPlan(){const c=cur(),p=compute(),v=S.ui.view||'opt',r=p[v],t0=p.opt.t0,op=c.op==='load'?'chargement':'déchargement';
+  $$('#pl-view button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+  $('#pl-h').textContent=`Fin du ${op} : ${fDT(addH(t0,p.opt.end))}`;
+  $('#pl-p').textContent=`${c.name} · ${F(sum(p.opt.Q))} ${unitAll(c)} · ${p.opt.CR.length} engins · ${c.shifts||3} quarts de ${F(24/(N(c.shifts)||3))} h${c.track?.length?` · replanifié au point du ${fDT(dLoc(c.track.at(-1).at))}`:''}`;
+  const gain=p.naive.end-p.opt.end,fc=(N(c.forecast)||0)*24,lo=laytime(c,p.opt.end),ln=laytime(c,p.naive.end),usd=lo.amt-ln.amt;
+  $('#pl-k').innerHTML=`<div class="kpi hi"><div class="l">Gain sur le plan habituel</div><div class="v">${gain>0?'−':''}${F(Math.abs(gain)/24,1)} j</div><div class="s">${usd>=0?'+':''}${F(usd)} USD pour le client</div></div>
+    <div class="kpi"><div class="l">Durée optimisée</div><div class="v">${fD(p.opt.end)}</div><div class="s" id="mc-s">P80 : calcul…</div></div>
+    <div class="kpi"><div class="l">Plan habituel</div><div class="v" style="color:var(--mute)">${fD(p.naive.end)}</div><div class="s">${fc?`Prévision agent : ${F(fc/24,1)} j`:'Chaque grue reste sur sa cale'}</div></div>
+    <div class="kpi"><div class="l">Borne théorique</div><div class="v" style="color:var(--mute)">${fD(p.lb)}</div><div class="s">${p.opt.end<=p.lb*1.03?'Plan quasi optimal':`Écart à l'optimum absolu : ${F((p.opt.end/p.lb-1)*100,0)} %`}</div></div>
+    <div class="kpi"><div class="l">${lo.dem>0?'Surestaries':'Prime de célérité'}</div><div class="v" style="color:${lo.dem>0?'var(--bad)':'var(--ok)'}">${F(Math.abs(lo.amt))} $</div><div class="s">${lo.dem>0?F(lo.dem/24,2)+' j de surestaries':F(lo.saved/24,2)+' j gagnés ('+(c.cp?.basis||'WTS')+')'}</div></div>`;
+  const leg=p.opt.H.map((h,i)=>`<span><i class="dot" style="background:${HC[i%HC.length]}"></i>${esc(h.name)} · fin ${fDT(addH(t0,r.fin[i]??r.end))}</span>`).join('')+'<span><i class="dot" style="background:repeating-linear-gradient(45deg,var(--acc) 0 3px,transparent 3px 6px)"></i>déplacement</span><span><i class="dot" style="background:var(--line)"></i>attente / arrêt</span>';
+  $('#pl-leg').innerHTML=leg;const g=$('#gantt');g._d=[c,p,v];$('#gfig').style.minHeight=(70+p.opt.CR.length*46+190)+'px';drawGantt(g);
+  $('#pl-act').innerHTML=actions(c,p.opt).map(x=>`<li class="${x.k?'key':''}">${x.t}</li>`).join('');
+  bottleneck(c,p);$('#stp').max=Math.ceil(p.opt.end);if(+$('#stp').value>p.opt.end)$('#stp').value=Math.round(p.opt.end/2);stepLabel();
+  MC&&clearTimeout(MC);MC=setTimeout(()=>monteCarlo(c),60)}
+function unitAll(c){const u=[...new Set(c.holds.map(h=>CT[h.type]?.u||'t'))];return u.length===1?u[0]:'unités'}
+function drawGantt(svg){const d=svg._d;if(!d)return;const[c,p,v]=d,r=p[v],W=svg.clientWidth,H=svg.clientHeight;if(W<50)return;
+  const sm=W<560,lw=sm?78:140,pr=14,top=28,rh=46,n=r.CR.length,tMax=Math.max(p.opt.end,p.naive.end)*1.02,X=t=>lw+(t/tMax)*(W-lw-pr),t0=r.t0;let s='';
+  s+=`<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" fill="#ff6a13"/></pattern></defs>`;
+  const days=Math.ceil(tMax/24);for(let d=0;d<=days;d++){const x=X(d*24);if(x>W-pr-(sm?24:70))break;s+=`<line x1="${x}" x2="${x}" y1="${top-6}" y2="${top+n*rh}" stroke="var(--line)"/>`;if(!sm||d%2===0)s+=`<text x="${x+3}" y="${top-10}" font-size="13" fill="var(--mute)">J${d}${sm?'':' · '+addH(t0,d*24).toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit'})}</text>`}
+  r.CR.forEach((cr,k)=>{const y=top+k*rh;s+=`<text x="6" y="${y+rh/2+5}" font-size="14" font-weight="600" fill="var(--ink)">${esc(sm?cr.name.replace(/Grue\s*/i,'G.').slice(0,10):cr.name.slice(0,18))}</text><rect x="${lw}" y="${y+6}" width="${W-lw-pr}" height="${rh-12}" fill="var(--panel)"/>`;
+    for(const g of r.seg[k]){if(g.st==='idle'||g.st==='stop')continue;const x=X(g.t0),w=Math.max(0.6,X(g.t1)-x),col=g.st==='w'?HC[g.h%HC.length]:g.st==='move'?'url(#hatch)':g.st==='panne'?'#7a8790':'var(--line)';s+=`<rect x="${x.toFixed(1)}" y="${y+6}" width="${w.toFixed(1)}" height="${rh-12}" fill="${col}"${g.st==='wait'?' opacity=".6"':''}/>`;
+      if(g.st==='w'&&w>30)s+=`<text x="${(x+w/2).toFixed(1)}" y="${y+rh/2+5}" text-anchor="middle" font-size="13" font-weight="600" fill="#fff">${esc((r.H[g.h].name.match(/\d+\w*/)||['C'])[0])}</text>`}});
+  const yE=top+n*rh;s+=`<line x1="${X(p.opt.end)}" x2="${X(p.opt.end)}" y1="${top-4}" y2="${yE+6}" stroke="var(--acc)" stroke-width="2.5"/><line x1="${X(p.naive.end)}" x2="${X(p.naive.end)}" y1="${top-4}" y2="${yE+6}" stroke="var(--mute)" stroke-width="2" stroke-dasharray="5 4"/>`;
+  const cy=yE+34,ch=H-cy-26,Y=q=>cy+ch-(q)*ch;s+=`<text x="6" y="${cy-8}" font-size="14" font-weight="600" fill="var(--ink)">Avancement</text><line x1="${lw}" x2="${W-pr}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)"/><line x1="${lw}" x2="${W-pr}" y1="${Y(1)}" y2="${Y(1)}" stroke="var(--line)"/><text x="${lw-6}" y="${Y(1)+5}" text-anchor="end" font-size="13" fill="var(--mute)">100 %</text><text x="${lw-6}" y="${Y(0)+5}" text-anchor="end" font-size="13" fill="var(--mute)">0 %</text>`;
+  const tot=sum(r.Q),pth=cv=>cv.map((q,i)=>(i?'L':'M')+X(q[0]).toFixed(1)+','+Y(1-q[1]/tot).toFixed(1)).join('');
+  s+=`<path d="${pth(p.naive.curve)}" fill="none" stroke="var(--mute)" stroke-width="2" stroke-dasharray="5 4"/><path d="${pth(p.opt.curve)}" fill="none" stroke="var(--acc)" stroke-width="3"/>`;
+  const lx=X(p.opt.end),nx=X(p.naive.end);s+=`<text x="${Math.min(lx,W-pr-4)}" y="${Y(1)-8}" text-anchor="end" font-size="14" font-weight="700" fill="var(--acc)">Optimisé ${fD(p.opt.end)}</text>`;
+  if(Math.abs(nx-lx)>4)s+=`<text x="${Math.min(nx,W-pr)}" y="${Y(0.55)}" text-anchor="end" font-size="14" fill="var(--mute)">Habituel ${fD(p.naive.end)}</text>`;
+  svg.innerHTML=s}
+const roG=new ResizeObserver(()=>{drawGantt($('#gantt'));drawTrack()});roG.observe($('#gantt'));roG.observe($('#tk-svg'));
+function actions(c,r){const t0=r.t0,out=[],crit=r.fin.indexOf(Math.max(...r.fin.map(x=>x??0)));
+  out.push({k:1,t:`<b>Cale critique : ${esc(r.H[crit].name)}</b> (${F(r.Q[crit])} ${CT[r.H[crit].type]?.u||'t'}). C'est elle qui fixe la fin de l'escale : ne jamais la laisser sans grue, la démarrer en premier et y concentrer les engins dès qu'une autre cale se termine.`});
+  r.CR.forEach((cr,k)=>{const w=r.seg[k].filter(g=>g.st==='w'),runs=[];for(const g of w){const l=runs.at(-1);if(l&&l.h===g.h&&g.t0-l.t1<6)l.t1=g.t1;else runs.push({h:g.h,t0:g.t0,t1:g.t1})}
+    if(runs.length)out.push({t:`<b>${esc(cr.name)}</b> : ${runs.map(x=>`${esc(r.H[x.h].name)} de ${fDT(addH(t0,x.t0))} à ${fDT(addH(t0,x.t1))}`).join(' → ')}.`})});
+  const dbl=[];r.H.forEach((h,i)=>{let mx=0;const evs=[];r.seg.forEach(s=>s.forEach(g=>{if(g.st==='w'&&g.h===i)evs.push(g)}));for(const g of evs){const ov=evs.filter(e=>e!==g&&e.t0<g.t1&&e.t1>g.t0).length;mx=Math.max(mx,ov+1)}if(mx>1)dbl.push(h.name)});
+  if(dbl.length)out.push({k:1,t:`Double équipe (2 grues) sur : <b>${dbl.map(esc).join(', ')}</b>. Prévoir deux équipes de cale et la signalisation des zones de levage.`});
+  if(c.passes?.on)out.push({t:`Déchargement par passes : écart maximum de ${c.passes.tol} % d'avancement entre cales, pour limiter les moments fléchissants. Contrôler chaque passe dans Marisurv (bloc ci-dessous).`});
+  if(c.holds.some(h=>CT[h.type]?.clean))out.push({t:`Fin de cale (derniers ${c.cleanPct} %) à cadence réduite : faire descendre la chargeuse (bobcat) en cale avant, pour gagner le temps de reprise.`});
+  return out}
+function bottleneck(c,p){const r=p.opt,tot=r.end-r.from,rows=r.CR.map((cr,k)=>[cr.name,r.craneWork[k]/Math.max(1,tot)]);
+  const land=c.holds.some(h=>CT[h.type]?.land)&&(N(c.land?.trucks)||N(c.land?.wcap));
+  $('#pl-bot').innerHTML=`<table><tbody>${rows.map(([n,u])=>`<tr><td>${esc(n)}</td><td style="width:55%"><div class="meter"><i style="width:${Math.min(100,u*100)}%"></i></div></td><td>${F(u*100)} %</td></tr>`).join('')}
+    ${land?`<tr><td>Camions / magasin</td><td><div class="meter"><i class="${r.landBind>0.3?'hot':''}" style="width:${Math.min(100,r.landUse*100)}%"></i></div></td><td>${F(r.landUse*100)} %</td></tr>`:''}</tbody></table>
+    <p class="note">${r.landBind>0.3?`<b style="color:var(--acc)">Le terre-plein limite la cadence ${F(r.landBind*100)} % du temps</b> : plus de camions ou une évacuation plus rapide du magasin donneront plus que des grues supplémentaires.`:r.gangBind>3?'Les équipes de dockers sont le facteur limitant : une équipe de plus libère des grues inutilisées.':'Les grues sont le facteur limitant : le gain vient de leur répartition entre cales et du temps de travail effectif.'} Taux = temps de travail effectif / durée de l'escale.</p>`}
+function monteCarlo(c){const res=[];let i=0;const o=compute.o;const tk=c.track?.at(-1),t0=dLoc(c.start);let base={};if(tk){base={from:Math.max(0,(dLoc(tk.at)-t0)/36e5),rem:Object.fromEntries(c.holds.map(h=>[h.id,N(h.qty)-(N(tk.done?.[h.id])||0)]))}}
+  const run=()=>{const tEnd=performance.now()+25;while(i<120&&performance.now()<tEnd){res.push(simulate(c,'opt',{...base,stoch:true,seed:1000+i*7919}).end);i++}
+    if(i<120){MC=setTimeout(run,0);return}res.sort((a,b)=>a-b);const q=x=>res[Math.floor(x*(res.length-1))];const el=$('#mc-s');if(el)el.textContent=`P50 ${fD(q(0.5))} · P80 ${fD(q(0.8))} (aléas)`;P.p80=q(0.8)};run()}
+async function levers(){const c=cur(),b=simulate(c,'opt').end,base=laytime(c,b).amt,crit=P.opt.fin.indexOf(Math.max(...P.opt.fin.map(x=>x??0)));
+  const L=[['Une équipe de dockers en plus',{gangs:1}],['Autoriser 2 grues sur la cale critique',{max:Object.fromEntries([[crit,2]])}],['Camions +30 %',{truckF:1.3}],['Évacuation magasin +30 %',{evacF:1.3}],['Capacité magasin +30 %',{wcapF:1.3}],['Relève au poste (pertes de relève ÷2)',{changeF:0.5}],['Bennes / apparaux +15 % (vrac)',{rateF:Object.fromEntries(Object.keys(CT).filter(k=>CT[k].clean).map(k=>[k,1.15]))}]];
+  const out=[];for(const[l,mod]of L){const e=simulate(c,'opt',{mod}).end;out.push({l,d:b-e,usd:laytime(c,e).amt-base})}
+  const c2=JSON.parse(JSON.stringify(c));c2.cranes.push({id:'x',name:'Grue mobile supplémentaire',kind:'quai',reach:c.holds.map(h=>h.id),home:c.holds[crit]?.id,factor:1,move:35});const e2=simulate(c2,'opt').end;out.push({l:'Une grue mobile de quai en plus',d:b-e2,usd:laytime(c,e2).amt-base});
+  out.sort((a,b)=>b.d-a.d);$('#pl-lev').innerHTML=`<table><thead><tr><th>Levier</th><th>Gain</th><th>Valeur</th></tr></thead><tbody>${out.map(x=>`<tr><td class="l" style="white-space:normal">${x.l}</td><td>${x.d>0.25?`<span class="pill ok">−${F(x.d/24,2)} j</span>`:'<span class="muted">aucun</span>'}</td><td>${x.d>0.25?(x.usd>=0?'+':'')+F(x.usd)+' $':'—'}</td></tr>`).join('')}</tbody></table><p class="note">Valeur = effet sur surestaries / prime de célérité selon la charte-partie. À comparer au coût du levier (location de grue, camions, heures supplémentaires).</p>`}
+$('#lv-go').onclick=()=>{$('#pl-lev').innerHTML='<p class="muted">Calcul…</p>';setTimeout(levers,20)};
+function stepLabel(){const t=+$('#stp').value,r=P.opt;if(!r)return;const k=Math.min(r.holdT[0]?.length-1,Math.max(0,Math.floor(t-r.from)));$('#stp-l').textContent=`${fDT(addH(r.t0,t))} · reste ${F(sum(r.holdT.map(a=>a[Math.max(0,Math.min(a.length-1,k))]??0)))} t`}
+$('#stp').oninput=stepLabel;
+$('#stp-go').onclick=()=>{const c=cur(),r=P.opt,t=+$('#stp').value,k=Math.max(0,Math.floor(t-r.from));let ms;try{ms=JSON.parse(localStorage.getItem('marisurv.state.v1')||'null')}catch(e){}
+  const v=ms?.vessels?.find(x=>x.id===c.mvId);if(!v){$('#stp-m').textContent='Navire introuvable dans Marisurv sur cet appareil : importez d’abord le navire depuis Marisurv (onglet Escale & cargaison).';return}
+  let n=0;r.H.forEach((h,i)=>{if(!h.mid||!v.holds.find(x=>x.id===h.mid))return;const left=r.holdT[i][Math.min(r.holdT[i].length-1,k)]??0,q=c.op==='load'?r.Q[i]-left:left;v.st.cargo[h.mid]??={};v.st.cargo[h.mid].t=String(Math.round(q));n++});
+  ms.vid=v.id;ms.saved=Date.now();localStorage.setItem('marisurv.state.v1',JSON.stringify(ms));$('#stp-m').innerHTML=`${n} cale(s) envoyée(s) pour ${esc(fDT(addH(r.t0,t)))}. <a href="../#stowage">Ouvrir Marisurv › Plan de chargement</a> (fermez d'abord un onglet Marisurv déjà ouvert).`};
+
+/* ---------- escale ---------- */
+function renderEscale(){const c=cur();
+  $('#es-f').innerHTML=`<label class="f">Navire / escale${fld('name','',0)}</label><label class="f">Opération<select data-k="op"><option value="disch" ${c.op!=='load'?'selected':''}>Déchargement</option><option value="load" ${c.op==='load'?'selected':''}>Chargement</option></select></label>
+    <label class="f">Début des opérations<input type="datetime-local" data-k="start" value="${esc(c.start)}"></label><label class="f">NOR remise<input type="datetime-local" data-k="nor" value="${esc(c.nor||'')}"></label>
+    <label class="f">Délai après NOR (h)${fld('turn','12')}</label><label class="f">Prévision de l'agent (jours)${fld('forecast','10')}</label><label class="f">Quarts par jour<select data-k="shifts" data-num="1">${[2,3].map(n=>`<option value="${n}" ${+c.shifts===n?'selected':''}>${n} × ${24/n} h</option>`).join('')}</select></label><label class="f">Début du 1er quart (h)${fld('shiftStart','7')}</label>
+    <label class="f">Perte par relève (min)${fld('change','30')}</label><label class="f">Pause repas par quart (min)${fld('meal','45')}</label><label class="f">Pluie prévue (% du temps)${fld('rain','6')}</label><label class="f">Fin de cale : derniers %${fld('cleanPct','8')}</label><label class="f">Fin de cale : cadence %${fld('cleanF','45')}</label>
+    <label class="f">Passes (résistance)<select data-k="passes.on" data-bool="1"><option value="1" ${c.passes?.on?'selected':''}>Oui</option><option value="0" ${c.passes?.on?'':'selected'}>Non</option></select></label><label class="f">Écart max entre cales (%)${fld('passes.tol','30')}</label>`;
+  $('#es-h').innerHTML=`<table><thead><tr><th>Cale</th><th class="l">Marchandise</th><th>Quantité</th><th>Unité</th><th>Grues max</th><th>LCG m</th><th></th></tr></thead><tbody>${c.holds.map((h,i)=>`<tr><td><span class="dot" style="background:${HC[i%HC.length]}"></span>${fld(`holds.${i}.name`,'',0,'style="width:8em;display:inline-block"')}</td><td class="l"><select data-k="holds.${i}.type">${Object.entries(CT).map(([k,v])=>`<option value="${k}" ${h.type===k?'selected':''}>${v.l}</option>`).join('')}</select></td><td>${fld(`holds.${i}.qty`,'0')}</td><td>${CT[h.type]?.u||'t'}</td><td><select data-k="holds.${i}.max" data-num="1">${[1,2,3].map(n=>`<option ${+h.max===n?'selected':''}>${n}</option>`).join('')}</select></td><td>${fld(`holds.${i}.lcg`,'')}</td><td><button class="btn" data-hdel="${i}" aria-label="Supprimer">✕</button></td></tr>`).join('')}
+    <tr class="sum"><td>Total</td><td></td><td>${F(sum(c.holds.map(h=>N(h.qty))))}</td><td>${unitAll(c)}</td><td></td><td></td><td></td></tr></tbody></table>`;
+  $('#es-s').innerHTML=c.stops?.length?`<table><thead><tr><th>Du</th><th>Au</th><th class="l">Motif</th><th></th></tr></thead><tbody>${c.stops.map((s,i)=>`<tr><td><input type="datetime-local" data-k="stops.${i}.from" value="${esc(s.from)}"></td><td><input type="datetime-local" data-k="stops.${i}.to" value="${esc(s.to)}"></td><td class="l">${fld(`stops.${i}.why`,'Motif',0)}</td><td><button class="btn" data-sdel="${i}">✕</button></td></tr>`).join('')}</tbody></table>`:'<p class="muted">Aucun arrêt programmé.</p>';
+  $$('[data-hdel]').forEach(b=>b.onclick=()=>{const h=c.holds.splice(+b.dataset.hdel,1)[0];c.cranes.forEach(cr=>cr.reach=cr.reach.filter(x=>x!==h.id));save();renderEscale()});
+  $$('[data-sdel]').forEach(b=>b.onclick=()=>{c.stops.splice(+b.dataset.sdel,1);save();renderEscale()})}
+$('#h-add').onclick=()=>{const c=cur();c.holds.push({id:uid(),name:'Cale '+(c.holds.length+1),type:c.holds.at(-1)?.type||'grain',qty:5000,max:1,lcg:0});save();renderEscale()};
+$('#s-add').onclick=()=>{const c=cur(),d=dLoc(c.start)||new Date();d.setDate(d.getDate()+1);d.setHours(12,0,0,0);(c.stops??=[]).push({from:sLoc(d),to:sLoc(addH(d,2)),why:'Prière / jour férié'});save();renderEscale()};
+
+/* ---------- moyens ---------- */
+function renderMoyens(){const c=cur();
+  $('#mo-c').innerHTML=`<table><thead><tr><th>Engin</th><th class="l">Type</th><th class="l">Cales atteintes</th><th class="l">Cale de départ</th><th>Facteur</th><th>Déplacement min</th><th></th></tr></thead><tbody>${c.cranes.map((cr,k)=>`<tr><td>${fld(`cranes.${k}.name`,'',0,'style="min-width:10em"')}</td><td class="l"><select data-k="cranes.${k}.kind">${Object.entries(KINDS).map(([a,b])=>`<option value="${a}" ${cr.kind===a?'selected':''}>${b}</option>`).join('')}</select></td>
+    <td class="l"><div class="reach">${c.holds.map(h=>`<label><input type="checkbox" data-reach="${k}" value="${h.id}" ${cr.reach?.includes(h.id)?'checked':''}>${esc((h.name.match(/\d+\w*/)||[h.name])[0])}</label>`).join('')}</div></td>
+    <td class="l"><select data-k="cranes.${k}.home">${c.holds.map(h=>`<option value="${h.id}" ${cr.home===h.id?'selected':''}>${esc(h.name)}</option>`).join('')}</select></td><td>${fld(`cranes.${k}.factor`,'1')}</td><td>${fld(`cranes.${k}.move`,'10')}</td><td><button class="btn" data-cdel="${k}">✕</button></td></tr>`).join('')}</tbody></table>`;
+  $('#mo-o').innerHTML=`<label class="f">Équipes de dockers par quart${fld('gangs','5')}</label><label class="f">Rendement net (% de la cadence brute)${fld('eff','70')}</label><label class="f">Disponibilité des engins (%)${fld('avail','92')}</label>`;
+  $('#mo-l').innerHTML=`<label class="f">Camions en rotation${fld('land.trucks','0')}</label><label class="f">Charge par camion (t)${fld('land.truckT','30')}</label><label class="f">Rotation (min)${fld('land.cycle','90')}</label><label class="f">Livraison directe (t/h)${fld('land.direct','0')}</label><label class="f">Capacité magasin (t)${fld('land.wcap','')}</label><label class="f">Stock initial (t)${fld('land.stock','0')}</label><label class="f">${c.op==='load'?'Apport au magasin (t/h)':'Évacuation du magasin (t/h)'}${fld(c.op==='load'?'land.supply':'land.evac','0')}</label>`;
+  const ks=Object.keys(KINDS);$('#mo-r').innerHTML=`<table><thead><tr><th>Marchandise</th><th>Unité/h</th>${ks.map(k=>`<th>${KINDS[k]}</th>`).join('')}</tr></thead><tbody>${Object.entries(CT).map(([t,v])=>`<tr><td>${v.l}</td><td>${v.u}</td>${ks.map(k=>`<td>${fld(`rates.${t}.${k}`,'—')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  $$('[data-cdel]').forEach(b=>b.onclick=()=>{c.cranes.splice(+b.dataset.cdel,1);save();renderMoyens()})}
+$('#cr-add').onclick=()=>{const c=cur();c.cranes.push({id:uid(),name:'Grue '+(c.cranes.length+1),kind:'quai',reach:c.holds.map(h=>h.id),home:c.holds[0]?.id,factor:1,move:30});save();renderMoyens()};
+document.addEventListener('change',e=>{const el=e.target;if(el.dataset.reach==null)return;const cr=cur().cranes[+el.dataset.reach];cr.reach=[...document.querySelectorAll(`[data-reach="${el.dataset.reach}"]:checked`)].map(x=>x.value);save()});
+
+/* ---------- suivi ---------- */
+function renderSuivi(){const c=cur(),p=P.opt?P:compute(),last=c.track?.at(-1);$('#tk-at').value=sLoc(new Date(Math.round(Date.now()/9e5)*9e5));
+  $('#tk-h').innerHTML=`<table><thead><tr><th>Cale</th><th>Total</th><th>Réalisé cumulé</th><th>Reste</th></tr></thead><tbody>${c.holds.map(h=>`<tr><td><span class="dot" style="background:${HC[c.holds.indexOf(h)%HC.length]}"></span>${esc(h.name)}</td><td>${F(N(h.qty))}</td><td><input class="n" inputmode="decimal" data-done="${h.id}" value="${esc(last?.done?.[h.id]??'')}" placeholder="0"></td><td>${F(N(h.qty)-(N(last?.done?.[h.id])||0))}</td></tr>`).join('')}</tbody></table>`;
+  $('#tk-m').textContent=c.track?.length?`${c.track.length} point(s) enregistré(s). Dernier : ${fDT(dLoc(last.at))}.`:'Aucun point : le plan part du début des opérations.';drawTrack()}
+function drawTrack(){const svg=$('#tk-svg'),c=cur();if(!svg.clientWidth||!P.opt)return;const W=svg.clientWidth,H=svg.clientHeight,base=P.base||P.opt,t0=base.t0,tot=sum(base.Q),pts=(c.track||[]).map(t=>[(dLoc(t.at)-t0)/36e5,sum(Object.values(t.done||{}).map(N))]);
+  const tMax=Math.max(base.end,P.opt.end,...pts.map(p=>p[0]))*1.05,X=t=>48+t/tMax*(W-62),Y=q=>H-28-q/tot*(H-48);
+  let s=`<line x1="48" x2="${W-14}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)"/><line x1="48" x2="${W-14}" y1="${Y(tot)}" y2="${Y(tot)}" stroke="var(--line)"/><text x="44" y="${Y(tot)+5}" text-anchor="end" font-size="13" fill="var(--mute)">100 %</text>`;
+  for(let d=0;d*24<tMax;d++)s+=`<text x="${X(d*24)}" y="${H-8}" text-anchor="middle" font-size="13" fill="var(--mute)">J${d}</text>`;
+  s+=`<path d="${base.curve.map((q,i)=>(i?'L':'M')+X(q[0]).toFixed(1)+','+Y(tot-q[1]).toFixed(1)).join('')}" fill="none" stroke="var(--mute)" stroke-width="2" stroke-dasharray="5 4"/>`;
+  if(P.base)s+=`<path d="${P.opt.curve.map((q,i)=>(i?'L':'M')+X(q[0]).toFixed(1)+','+Y(tot-q[1]).toFixed(1)).join('')}" fill="none" stroke="var(--acc)" stroke-width="2.5"/>`;
+  s+=pts.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="5" fill="var(--sea2)"/>`).join('');svg.innerHTML=s;
+  const d=P.base?P.opt.end-P.base.end:0;$('#tk-k').innerHTML=P.base?`<p style="margin-top:8px"><b>Nouvelle fin : ${fDT(addH(t0,P.opt.end))}</b> · ${d>0.5?`<span class="pill bad">retard ${F(d,1)} h</span>`:d<-0.5?`<span class="pill ok">avance ${F(-d,1)} h</span>`:'<span class="pill ok">dans le plan</span>'} par rapport au plan initial.</p>`:'<p class="note">Pointillé : plan initial. Orange : replanification après le dernier point. Points bleus : réalisé.</p>'}
+$('#tk-go').onclick=()=>{const c=cur(),done={};$$('[data-done]').forEach(i=>{const v=N(i.value);if(ok(v))done[i.dataset.done]=v});if(!$('#tk-at').value){$('#tk-m').textContent='Indiquer la date et l’heure du point.';return}(c.track??=[]).push({at:$('#tk-at').value,done});save();compute();renderSuivi();$('#tk-m').textContent+=' Plan recalculé : voir l’onglet Plan optimisé.'};
+$('#tk-undo').onclick=()=>{const c=cur();c.track?.pop();save();compute();renderSuivi()};
+
+/* ---------- laytime ---------- */
+function renderPlanche(){const c=cur(),cp=c.cp??={};
+  $('#lt-f').innerHTML=`<label class="f">Base de starie<select data-k="cp.mode"><option value="rate" ${cp.mode!=='fixed'?'selected':''}>Cadence (t/jour)</option><option value="fixed" ${cp.mode==='fixed'?'selected':''}>Durée fixe (jours)</option></select></label><label class="f">Cadence t/jour${fld('cp.rate','5000')}</label><label class="f">Ou durée (jours)${fld('cp.days','')}</label>
+    <label class="f">Surestaries $/jour${fld('cp.dem','15000')}</label><label class="f">Prime de célérité $/jour${fld('cp.desp','7500')}</label><label class="f">Célérité sur<select data-k="cp.basis"><option ${cp.basis!=='ATS'?'selected':''} value="WTS">Temps de travail gagné (WTS)</option><option value="ATS" ${cp.basis==='ATS'?'selected':''}>Tout temps gagné (ATS)</option></select></label>
+    <label class="f">Mauvais temps exclu (WWD)<select data-k="cp.wwd" data-bool="1"><option value="1" ${cp.wwd?'selected':''}>Oui</option><option value="0" ${cp.wwd?'':'selected'}>Non</option></select></label>`;
+  $('#lt-d').innerHTML=['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'].map((d,i)=>`<label><input type="checkbox" data-shex="${i}" ${(cp.shex||[]).map(Number).includes(i)?'checked':''}>${d}</label>`).join('');outPlanche()}
+function outPlanche(){const c=cur(),p=compute(),fc=(N(c.forecast)||0)*24,rows=[['Prévision agent',fc],['Plan habituel',p.naive.end],['Plan optimisé',p.opt.end]].filter(r=>r[1]>0).map(([l,e])=>[l,e,laytime(c,e)]);
+  $('#lt-r').innerHTML=`<table><thead><tr><th>Scénario</th><th>Fin</th><th>Starie allouée</th><th>Utilisée</th><th>Surestaries</th><th>Gagné</th><th>Montant</th></tr></thead><tbody>${rows.map(([l,e,r])=>`<tr><td>${l}</td><td>${fDT(addH(p.opt.t0,e))}</td><td>${fD(r.allowed)}</td><td>${fD(r.used)}</td><td>${r.dem?fD(r.dem):'—'}</td><td>${r.saved?fD(r.saved):'—'}</td><td style="color:${r.amt<0?'var(--bad)':'var(--ok)'};font-weight:700">${r.amt<0?'−':'+'}${F(Math.abs(r.amt))} $</td></tr>`).join('')}</tbody></table>
+    <p style="margin-top:12px">Starie à partir du ${fDT(rows[0]?.[2].start)}. <b>Valeur du plan optimisé par rapport au plan habituel : ${F(laytime(c,p.opt.end).amt-laytime(c,p.naive.end).amt)} $</b>.</p>`}
+document.addEventListener('change',e=>{const el=e.target;if(el.dataset.shex==null)return;cur().cp.shex=$$('[data-shex]:checked').map(x=>+x.dataset.shex);save();outPlanche()});
+
+/* ---------- rapport ---------- */
+function renderRapport(){const c=cur(),p=compute(),r=p.opt,t0=r.t0,lo=laytime(c,r.end),ln=laytime(c,p.naive.end);
+  $('#rp-p').innerHTML=`<h1 style="font:700 26px Barlow Condensed,sans-serif;margin:0">${c.op==='load'?'LOADING':'DISCHARGING'} PLAN · PLAN DE ${c.op==='load'?'CHARGEMENT':'DÉCHARGEMENT'}</h1><p style="color:#555">${esc(c.name)} · ${F(sum(r.Q))} ${unitAll(c)} · début ${fDT(t0)}</p>
+  <table><tbody>${[['Fin prévue (plan optimisé)',fDT(addH(t0,r.end))+' · '+fD(r.end)],['Plan habituel',fDT(addH(t0,p.naive.end))+' · '+fD(p.naive.end)],['Gain',F((p.naive.end-r.end)/24,2)+' j'],['Probabilité 80 %',P.p80?fD(P.p80):'—'],['Prévision agent',c.forecast?F(N(c.forecast),1)+' j':'—'],['Effet temps de planche',`${F(lo.amt)} $ (habituel : ${F(ln.amt)} $)`]].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>
+  <h3>Cales · Holds</h3><table><thead><tr><th>Cale</th><th>Marchandise</th><th>Quantité</th><th>Fin prévue</th></tr></thead><tbody>${r.H.map((h,i)=>`<tr><td>${esc(h.name)}</td><td style="text-align:left">${CT[h.type]?.l}</td><td>${F(r.Q[i])}</td><td>${fDT(addH(t0,r.fin[i]))}</td></tr>`).join('')}</tbody></table>
+  <h3>Plan d'action · Action plan</h3><ol>${actions(c,r).map(x=>`<li style="margin-bottom:6px">${x.t}</li>`).join('')}</ol>
+  <p style="font-size:12px;color:#555">Hypothèses : ${c.shifts} quarts, relève ${c.change} min, repas ${c.meal} min, rendement ${c.eff} %, disponibilité ${c.avail} %, pluie ${c.rain} %, ${c.gangs} équipes. Plan indicatif à réviser à chaque relève avec le réalisé.</p>
+  <table style="margin-top:28px"><tbody><tr><td style="height:60px;vertical-align:top">Master</td><td style="text-align:left;vertical-align:top">Supercargo</td></tr></tbody></table>`}
+async function dl(name,data){const m=$('#rp-m');try{const d=window.claude?await window.claude.use('downloads'):null;if(d){await d.save({filename:name,data});m.textContent='Fichier enregistré.';return}}catch(e){if(e?.code==='declined'){m.textContent='Annulé.';return}}
+  try{const u=URL.createObjectURL(new Blob([data],{type:name.endsWith('.json')?'application/json':'text/html'})),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);m.textContent='Fichier téléchargé.'}catch(e){m.textContent='Téléchargement indisponible ici.'}}
+$('#rp-dl').onclick=()=>dl(cur().name.replace(/[^\w-]+/g,'_')+'_plan.html',`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Plan</title><style>body{font:14px/1.45 Arial,sans-serif;max-width:860px;margin:30px auto;color:#111}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px 7px;text-align:right}td:first-child,th:first-child{text-align:left}</style></head><body>${$('#rp-p').innerHTML}</body></html>`);
+$('#rp-pr').onclick=()=>{try{window.print()}catch(e){}};
+$('#rp-json').onclick=()=>dl('marisurv_ops.json',JSON.stringify(S,null,1));
+$('#rp-imp').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!j.calls?.length)throw 0;S=j;save();renderAll();$('#rp-m').textContent='Données importées.'}catch(x){$('#rp-m').textContent='Fichier invalide.'}};
+
+/* ---------- import from Marisurv ---------- */
+function fromVessel(v){const map={bulk:'grain',tanker:'liquid',gas:'liquid',general:'steel',mpp:'steel',roro:'veh',reefer:'bags',container:'cont'},ty=map[v.type]||'grain',t0=new Date();t0.setHours(t0.getHours()+12,0,0,0);
+  let H;if(v.type==='container'&&v.ct)H=v.ct.bays.map(b=>({id:uid(),name:'Baie '+pad(b.g),lcg:b.lcg,type:'cont',qty:(v.st?.boxes||[]).filter(x=>x.b===b.g||x.b===b.g-1||x.b===b.g+1).length,max:1}));
+  else H=(v.holds||[]).map(h=>{const d=(v.st?.cargo?.[h.id]?.d||'').toLowerCase(),t=/bl[ée]|ma[iï]s|riz|c[ée]r[ée]al|grain|soja/.test(d)?'grain':/ciment|clinker/.test(d)?'cement':/engrais|ur[ée]e/.test(d)?'fert':/minerai|bauxite|charbon|fer|mangan/.test(d)?'ore':/sac/.test(d)?'bags':/acier|bobine|t[ôo]le|rond/.test(d)?'steel':/bois|grume/.test(d)?'timber':ty;return{id:uid(),mid:h.id,name:h.name,lcg:h.lcg,type:t,qty:Math.round(N(v.st?.cargo?.[h.id]?.t)||h.cap*0.7),max:h.len>24?2:1}});
+  const C=[];if(ty==='liquid')for(let i=0;i<3;i++)C.push({id:uid(),name:'Pompe '+(i+1),kind:'pompe',reach:H.filter((h,j)=>j%3===i).map(h=>h.id),home:H[i]?.id,factor:1,move:0});
+  else if(ty==='veh')C.push({id:uid(),name:'Rampe arrière',kind:'rampe',reach:H.map(h=>h.id),home:H[0]?.id,factor:1,move:0});
+  else if(ty==='cont')for(let i=0;i<2;i++)C.push({id:uid(),name:'Grue quai '+(i+1),kind:'quai',reach:H.map(h=>h.id),home:H[Math.floor(i*H.length/2)]?.id,factor:1,move:20});
+  else for(let i=0;i<H.length-1;i++)C.push({id:uid(),name:'Grue bord '+(i+1),kind:'bord',reach:[H[i].id,H[i+1].id],home:H[i].id,factor:1,move:10});
+  const d=demoCall();return{...d,id:uid(),name:v.name,lbp:v.lbp,holds:H,cranes:C,start:sLoc(t0),nor:sLoc(addH(t0,-8)),mvId:v.id,track:[],stops:[]}}
+$('#imp-ms').onclick=()=>{let ms=null;try{ms=JSON.parse(localStorage.getItem('marisurv.state.v1')||'null')}catch(e){}
+  $('#dlg-h').textContent='Importer un navire de Marisurv';$('#dlg-b').innerHTML=ms?.vessels?.length?`<label class="f">Navire<select id="im-v">${ms.vessels.map(v=>`<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}</select></label><p class="note">Cales, quantités en cale et type de cargaison sont repris du plan de chargement Marisurv. Les grues sont proposées par défaut : vérifiez-les dans Moyens.</p>`:`<p>Aucun navire Marisurv sur cet appareil. Importez le fichier « Exporter tout (JSON) » de Marisurv :</p><input type="file" id="im-f" accept=".json">`;
+  $('#dlg-ok').textContent='Importer';const d=$('#dlg');d.showModal();d.onclose=async()=>{if(d.returnValue!=='ok')return;let v=null;if($('#im-v'))v=ms.vessels.find(x=>x.id===$('#im-v').value);else if($('#im-f')?.files[0]){try{const j=JSON.parse(await $('#im-f').files[0].text());v=j.vessels?.[0];if(j.vessels?.length)localStorage.setItem('marisurv.state.v1',JSON.stringify(j))}catch(e){}}
+    if(!v)return;const c=fromVessel(v);S.calls.push(c);S.cid=c.id;save();location.hash='escale';renderAll()}};
+$('#c-new').onclick=()=>{const c=demoCall();c.name='Nouvelle escale';S.calls.push(c);S.cid=c.id;save();renderAll()};
+$('#c-del').onclick=()=>{if(S.calls.length<2)return;S.calls=S.calls.filter(x=>x.id!==S.cid);S.cid=S.calls[0].id;save();renderAll()};
+$('#c-ren').onclick=()=>{const c=cur();$('#dlg-h').textContent='Renommer l’escale';$('#dlg-b').innerHTML=`<label class="f">Navire / escale<input id="rn" value="${esc(c.name)}"></label>`;$('#dlg-ok').textContent='Enregistrer';const d=$('#dlg');d.showModal();d.onclose=()=>{if(d.returnValue==='ok'&&$('#rn').value.trim()){c.name=$('#rn').value.trim();save();renderAll()}}};
+
+/* ---------- binding & routing ---------- */
+document.addEventListener('input',e=>{const el=e.target,k=el.dataset?.k;if(!k)return;let v=el.value;if(el.dataset.num){v=N(v);if(!ok(v))return}if(el.dataset.bool)v=v==='1';setPath(cur(),k,v);save();if(k==='name')renderCalls();clearTimeout(el._t);el._t=setTimeout(()=>{if(view()==='planche')outPlanche();if(view()==='escale'&&/qty|type/.test(k))refreshTotals()},300)});
+function refreshTotals(){const a=document.activeElement,k=a?.dataset?.k;renderEscale();if(k){const n=document.querySelector(`[data-k="${CSS.escape(k)}"]`);n?.focus()}}
+$$('#pl-view button').forEach(b=>b.onclick=()=>{S.ui.view=b.dataset.v;save();renderPlan()});
+const VIEWS=['plan','escale','moyens','suivi','planche','rapport'],view=()=>{const h=location.hash.slice(1);return VIEWS.includes(h)?h:'plan'};
+function renderCalls(){$('#call').innerHTML=S.calls.map(c=>`<option value="${esc(c.id)}" ${c.id===S.cid?'selected':''}>${esc(c.name)}</option>`).join('')+'<option value="__new">＋ Nouvelle escale…</option>'}
+$('#call').onchange=e=>{if(e.target.value==='__new'){$('#c-new').click();return}S.cid=e.target.value;save();renderAll()};
+function renderAll(){renderCalls();const h=view();$$('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+h));$$('#tabs a').forEach(a=>a.hash==='#'+h?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  ({plan:renderPlan,escale:renderEscale,moyens:renderMoyens,suivi:()=>{compute();renderSuivi()},planche:renderPlanche,rapport:renderRapport})[h]()}
+addEventListener('hashchange',renderAll);
+if(!/^https?:/.test(location.protocol)||window.claude)$('#to-ms').href='https://macaintyrsossoukpe-cyber.github.io/Marisurv/';
+renderAll();
+if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)&&!window.claude)navigator.serviceWorker.register('../sw.js',{scope:'../'}).catch(()=>{});
+}
+</script>
+</body>
+</html>
