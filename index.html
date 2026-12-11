@@ -160,7 +160,7 @@ details summary{cursor:pointer;font-weight:600;padding:6px 0}
 <body>
 <header class="top">
   <div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="7" fill="#ff6a13"/><path d="M8 25h18M10 9v5M10 18v3M17 9v5M17 18v3M24 9v5M24 18v3" stroke="#0b3b55" stroke-width="2.6" stroke-linecap="round"/></svg><div>Marisurv<small>Draft · Bunker · Stowage</small></div></div>
-  <div class="vsel"><select id="vessel" aria-label="Navire actif"></select><span class="tag" id="vtype"></span></div>
+  <div class="vsel"><select id="vessel" aria-label="Choisir le navire actif"></select><button class="btn" id="v-ren" style="min-height:42px;background:#0a3149;color:#fff;border-color:#2f6b8b">Renommer</button><span class="tag" id="vtype"></span></div>
   <div class="sync"><button class="btn acc" id="inst" hidden style="min-height:38px;margin-bottom:4px">Installer l'application</button><div id="sync">Sauvegarde locale sur cet appareil</div></div>
   <nav class="tabs" id="tabs">
     <a href="#draft">Draft survey</a><a href="#bunker">Bunker survey</a><a href="#stowage">Plan de chargement</a><a href="#ship">Navire &amp; tables</a><a href="#reports">Rapports</a>
@@ -755,7 +755,7 @@ function tankDlg(v,t){const mt=x=>esc(x||'');$('#tkd-h').textContent='Tables · 
 $('#sh-new').onclick=()=>{$('#dlg-h').textContent='Nouveau navire';$('#dlg-b').innerHTML=`<p class="muted">Les carènes, cales et soutes sont estimées à partir des dimensions, puis remplaçables par les tables officielles.</p><div class="fgrid">
   <label class="f">Nom<input id="n-name" value="MV " required></label><label class="f">Type<select id="n-type">${Object.entries(TYPES).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></label>
   ${[['L','LBP (m)','180'],['B','Largeur (m)','30'],['D','Creux (m)','16.5'],['T','Tirant été (m)','11.5'],['Cb','Cb','0.80'],['light','Lège (t)','9000']].map(([k,l,d])=>`<label class="f">${l}<input class="n" id="n-${k}" inputmode="decimal" value="${d}"></label>`).join('')}</div>`;$('#dlg-ok').textContent='Créer';$('#dlg').showModal()};
-$('#dlg').addEventListener('close',()=>{if($('#dlg').returnValue!=='ok')return;const g=k=>N($('#n-'+k).value),ty=$('#n-type').value;if(![g('L'),g('B'),g('D'),g('T'),g('Cb'),g('light')].every(x=>ok(x)&&x>0))return;
+$('#dlg').addEventListener('close',()=>{if($('#dlg').returnValue!=='ok'||!$('#n-name'))return;const g=k=>N($('#n-'+k).value),ty=$('#n-type').value;if(![g('L'),g('B'),g('D'),g('T'),g('Cb'),g('light')].every(x=>ok(x)&&x>0))return;
   const v=makeVessel({name:$('#n-name').value.trim()||'Nouveau navire',type:ty,L:g('L'),B:g('B'),D:g('D'),T:g('T'),Cb:g('Cb'),Cw:Math.min(0.95,0.25+0.75*g('Cb')+0.05),light:g('light')});S.vessels.push(v);S.vid=v.id;save();renderAll()});
 $('#sh-dup').onclick=()=>{const c=JSON.parse(JSON.stringify(cur()));c.id=uid();c.name+=' (copie)';S.vessels.push(c);S.vid=c.id;save();renderAll()};
 $('#sh-del').onclick=()=>{if(S.vessels.length<2)return;$('#dlg-h').textContent='Supprimer ce navire ?';$('#dlg-b').innerHTML=`<p>${esc(cur().name)} et toutes ses pesées, soutes et plans seront supprimés de cet appareil.</p>`;$('#dlg-ok').textContent='Supprimer';$('#dlg').showModal();
@@ -818,10 +818,12 @@ function refresh(){const a=document.activeElement,k=a?.dataset?.k;let pos=null;t
 document.querySelectorAll('#ds-which button').forEach(b=>b.onclick=()=>{S.ui.w=b.dataset.w;save();renderDraft()});
 document.querySelectorAll('#ds-op button').forEach(b=>b.onclick=()=>{cur().ds.op=b.dataset.op;save();renderDraft()});
 const VIEWS=['draft','bunker','stowage','ship','reports'];const view=()=>{const h=location.hash.slice(1);return VIEWS.includes(h)?h:'draft'};
-function renderVessels(){$('#vessel').innerHTML=S.vessels.map(v=>`<option value="${esc(v.id)}" ${v.id===S.vid?'selected':''}>${esc(v.name)}</option>`).join('');const cv=cur();cv.str??={mode:'sea',ref:'mid',ls:'',bj:'',lim:''};const rd=!cv.estimated&&!cv.tanks.some(t=>t.est)&&parseRows(cv.str.lim,4).length;$('#vtype').textContent=(TYPES[cv.type]||'')+(rd?' · données chantier':' · données estimées');$('#vtype').style.background=rd?'var(--ok)':'#8a5a00'}
+function renderVessels(){$('#vessel').innerHTML=S.vessels.map(v=>`<option value="${esc(v.id)}" ${v.id===S.vid?'selected':''}>${esc(v.name)}</option>`).join('')+'<option value="__new">＋ Ajouter un navire…</option>';const cv=cur();cv.str??={mode:'sea',ref:'mid',ls:'',bj:'',lim:''};const rd=!cv.estimated&&!cv.tanks.some(t=>t.est)&&parseRows(cv.str.lim,4).length;$('#vtype').textContent=(TYPES[cv.type]||'')+(rd?' · données chantier':' · données estimées');$('#vtype').style.background=rd?'var(--ok)':'#8a5a00'}
 function renderAll(){renderVessels();const h=view();document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+h));  document.querySelectorAll('#tabs a').forEach(a=>{if(a.hash==='#'+h)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   ({draft:renderDraft,bunker:renderBunker,stowage:renderStow,ship:renderShip,reports:renderReports})[h]()}
-$('#vessel').onchange=e=>{S.vid=e.target.value;undo=[];save();renderAll()};
+$('#vessel').onchange=e=>{if(e.target.value==='__new'){e.target.value=S.vid;$('#sh-new').click();return}S.vid=e.target.value;undo=[];save();renderAll()};
+$('#v-ren').onclick=()=>{const v=cur();$('#dlg-h').textContent='Identité du navire';$('#dlg-b').innerHTML=`<div class="fgrid"><label class="f">Nom du navire<input id="r-name" value="${esc(v.name)}" required></label><label class="f">N° IMO<input id="r-imo" value="${esc(v.imo||'')}" inputmode="numeric"></label><label class="f">Pavillon<input id="r-flag" value="${esc(v.flag||'')}"></label></div><p class="note">Les dimensions, tables et soutes se modifient dans l'onglet Navire &amp; tables.</p>`;$('#dlg-ok').textContent='Enregistrer';const d=$('#dlg');d.showModal();setTimeout(()=>{const i=$('#r-name');i.focus();i.select()},50);
+  d.addEventListener('close',function h(){d.removeEventListener('close',h);if(d.returnValue!=='ok'||$('#dlg-ok').textContent!=='Enregistrer')return;const n=$('#r-name').value.trim();if(n)v.name=n;v.imo=$('#r-imo').value.trim();v.flag=$('#r-flag').value.trim();save();renderAll()})};
 addEventListener('hashchange',renderAll);
 renderAll();
 if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
